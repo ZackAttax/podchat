@@ -42,7 +42,8 @@ class CommentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_turbo_stream action: :replace, target: "comment-form" do
       assert_select "textarea[name='comment[content]']", text: ""
-      assert_select "input[name='comment[timestamp]'][value='0']"
+      assert_select "input[name='comment[timestamp]'][disabled]"
+      assert_select "button[name='comment[timestamp]'][value='0']", text: "Post at 00:00:00"
     end
   end
 
@@ -75,7 +76,7 @@ class CommentsControllerTest < ActionDispatch::IntegrationTest
     assert_turbo_stream status: :unprocessable_content, action: :replace, target: "comment-form" do
       assert_select "[role='alert'] li", text: /too long/
       assert_select "textarea[name='comment[content]']", text: oversized
-      assert_select "input[name='comment[timestamp]'][value='3600000'][data-retain-draft='true']"
+      assert_select "form[data-timestamp-captured='true'] input[name='comment[timestamp]'][value='3600000']"
     end
   end
 
