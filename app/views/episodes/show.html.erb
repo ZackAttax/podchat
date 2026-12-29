@@ -7,7 +7,7 @@
   </div>
   <%= turbo_stream_from @episode.id %>
   <ul id="comment-list" role="list" class="space-y-6">
-    <%= render CommentComponent.with_collection(@comments) %>
+    <%= render CommentComponent.with_collection(@comments, reply_counts: @reply_counts) %>
   </ul>
   <%= render 'comments/form', comment: @comment %>
 </div>

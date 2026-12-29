@@ -30,19 +30,25 @@ class OrderedCommentBroadcastsTest < ApplicationSystemTestCase
         open_replies(first)
         using_session(:observer) do
           assert_comment_order(expected)
-          open_replies(first)
+          assert_selector "#comment-#{first.id}-link-to-replies", text: "0 Replies"
         end
 
-        within("##{first.replies_list_id}") do
-          fill_in "reply_content", with: "A live reply"
-          click_button "Post"
-          assert_field "reply_content", with: ""
-        end
-
+        post_reply(first, "A live reply")
         using_session(:observer) do
+          assert_selector "#comment-#{first.id}-link-to-replies", text: "1 Reply"
+          open_replies(first)
           assert_selector "##{first.replies_list_id}-list > li", text: "A live reply", count: 1
+        end
+
+        post_reply(first, "Another live reply")
+        using_session(:observer) do
+          assert_selector "##{first.replies_list_id}-list > li", text: "Another live reply", count: 1
+          find("#hide-comment-#{first.id}-link-to-replies").click
+          assert_no_selector "##{first.replies_list_id}-list"
+          assert_selector "#comment-#{first.id}-link-to-replies", text: "2 Replies"
           refresh
           assert_comment_order(expected)
+          assert_selector "#comment-#{first.id}-link-to-replies", text: "2 Replies"
         end
       end
     end
@@ -91,6 +97,14 @@ class OrderedCommentBroadcastsTest < ApplicationSystemTestCase
   def open_replies(comment)
     find("#comment-#{comment.id}-link-to-replies").click
     assert_selector "##{comment.replies_list_id}-list"
+  end
+
+  def post_reply(comment, content)
+    within("##{comment.replies_list_id}") do
+      fill_in "reply_content", with: content
+      click_button "Post"
+      assert_field "reply_content", with: ""
+    end
   end
 
   def assert_comment_order(expected)

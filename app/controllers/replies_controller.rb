@@ -10,7 +10,7 @@ class RepliesController < ApplicationController
   end
 
   def hide
-    @count = current_comment.replies.length
+    @count = current_comment.replies.count
     respond_to do |format|
       format.turbo_stream
       format.html { redirect_to episode_url(current_episode) }
