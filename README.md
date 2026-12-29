@@ -26,7 +26,7 @@ Open http://127.0.0.1:3000/ and follow Sign in. bin/dev installs Foreman if need
 
 Leave credentials unset for offline tests and the public landing page. Put local secrets in ignored .env only. Never commit real tokens or config/master.key.
 
-- SPOTIFY_ID and SPOTIFY_SECRET enable RSpotify client authentication at boot. Restart after changing them. Register the exact callback http://127.0.0.1:3000/users/auth/spotify/callback and start from that same origin. Devise posts to /users/auth/spotify. Requested scopes are in config/initializers/devise.rb. Use a permitted test account.
+- SPOTIFY_ID and SPOTIFY_SECRET enable the catalog to authenticate on its first request. Restart after changing them. Register the exact callback http://127.0.0.1:3000/users/auth/spotify/callback and start from that same origin. Devise posts to /users/auth/spotify. Requested scopes are in config/initializers/devise.rb. Use a permitted test account.
 - SENDGRID_API_KEY enables SMTP delivery. Development currently uses SendGrid too. Registration confirmation and password recovery need working mail settings.
 - Deployment uses DATABASE_URL or POD_CHAT_DATABASE_PASSWORD, REDIS_URL, Rails credentials via RAILS_MASTER_KEY as needed, and the usual PORT, RAILS_MAX_THREADS, RAILS_LOG_TO_STDOUT and RAILS_SERVE_STATIC_FILES settings. Dockerfile builds assets and fly.toml runs db:prepare on release. Check the Fly volume mounted at /rails/public before deploying as it can mask built assets.
 

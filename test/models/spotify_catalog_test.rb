@@ -1,0 +1,119 @@
+require "test_helper"
+
+class SpotifyCatalogTest < ActiveSupport::TestCase
+  Catalog = SpotifyApi::Catalog
+
+  class StubCatalog < Catalog
+    def initialize(&transport)
+      super(client_id: "test-client", client_secret: "test-secret")
+      @transport = transport
+    end
+
+    private
+
+    def request(uri, message)
+      @transport.call(uri, message)
+    end
+  end
+
+  test "overlapping lookups keep their response types even when another lookup times out" do
+    started = Queue.new
+    release = Queue.new
+    token_requests = Queue.new
+    show = { id: "show", name: "Example Show", total_episodes: 7 }
+    catalog = StubCatalog.new do |uri, request|
+      if request.is_a?(Net::HTTP::Post)
+        token_requests << URI.decode_www_form(request.body).to_h
+        next response(Net::HTTPOK, access_token: "test-token", expires_in: 3600)
+      end
+
+      started << uri
+      release.pop(timeout: 5) or raise "The catalog test did not release the request"
+
+      case uri.path
+      when "/v1/shows/failed" then raise Net::ReadTimeout
+      when "/v1/search" then response(Net::HTTPOK, shows: { items: [show], total: 18 })
+      when "/v1/episodes/episode" then response(Net::HTTPOK, id: "episode", name: "Episode", show: show)
+      when "/v1/shows/show" then response(Net::HTTPOK, show)
+      when "/v1/shows/show/episodes" then response(Net::HTTPOK, items: [{ id: "episode", name: "Episode" }])
+      else raise "Unexpected catalog path #{uri.path}"
+      end
+    end
+
+    assert_predicate token_requests, :empty?
+    failed = Thread.new do
+      catalog.find_show("failed")
+    rescue Catalog::Unavailable => error
+      error
+    end
+    search = Thread.new { catalog.search_shows("science & tech", offset: 10, limit: 10) }
+    episode = Thread.new { catalog.find_episode("episode") }
+    paths = 3.times.map { started.pop(timeout: 5) }
+    assert_equal %w[/v1/episodes/episode /v1/search /v1/shows/failed], paths.compact.map(&:path).sort
+    search_uri = paths.find { |uri| uri.path == "/v1/search" }
+    assert_equal({ "q" => "science & tech", "type" => "show", "offset" => "10", "limit" => "10", "market" => "US" },
+                 URI.decode_www_form(search_uri.query).to_h)
+    3.times { release << true }
+
+    assert_instance_of Catalog::Unavailable, failed.value
+    assert_instance_of Catalog::SearchResults, search.value
+    assert_instance_of Catalog::Show, search.value.items.first
+    assert_equal 18, search.value.total
+    assert_instance_of Catalog::Episode, episode.value
+    assert_equal "Example Show", episode.value.show.name
+
+    release << true
+    recovered = catalog.find_show("show")
+    assert_instance_of Catalog::Show, recovered
+    assert_equal 7, recovered.total_episodes
+
+    release << true
+    assert_equal ["episode"], catalog.show_episodes("show", offset: 0, limit: 20).map(&:id)
+    assert_equal({ "grant_type" => "client_credentials" }, token_requests.pop(timeout: 0))
+    assert_predicate token_requests, :empty?
+  ensure
+    3.times { release << true }
+    [failed, search, episode].compact.each(&:join)
+  end
+
+  test "a rejected bearer token is reacquired for the next lookup" do
+    requests = []
+    catalog = StubCatalog.new do |_uri, request|
+      requests << request
+      case requests.length
+      when 1 then response(Net::HTTPOK, access_token: "first", expires_in: 3600)
+      when 2 then response(Net::HTTPUnauthorized, {})
+      when 3 then response(Net::HTTPOK, access_token: "second", expires_in: 3600)
+      when 4 then response(Net::HTTPOK, id: "show", name: "Example Show", total_episodes: 3)
+      end
+    end
+
+    assert_raises(Catalog::Unavailable) { catalog.find_show("show") }
+    assert_equal "Example Show", catalog.find_show("show").name
+    assert_equal "Bearer first", requests[1]["Authorization"]
+    assert_equal "Bearer second", requests[3]["Authorization"]
+  end
+
+  test "malformed catalog metadata produces a controlled error without poisoning the next lookup" do
+    show = { id: "show", name: "Example Show", total_episodes: 1 }
+    payloads = [
+      { access_token: "test-token", expires_in: 3600 },
+      show.merge(images: ["unexpected"]),
+      show.merge(external_urls: { spotify: { unexpected: "value" } }),
+      show
+    ]
+    catalog = StubCatalog.new { |_uri, _request| response(Net::HTTPOK, payloads.shift) }
+
+    assert_raises(Catalog::Unavailable) { catalog.find_show("show") }
+    assert_raises(Catalog::Unavailable) { catalog.find_show("show") }
+    assert_equal "Example Show", catalog.find_show("show").name
+  end
+
+  private
+
+  def response(type, payload)
+    type.new("1.1", "", "").tap do |message|
+      message.define_singleton_method(:body) { payload.to_json }
+    end
+  end
+end
