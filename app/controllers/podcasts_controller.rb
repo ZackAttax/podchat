@@ -19,7 +19,7 @@ class PodcastsController < ApplicationController
   private
 
   def pagy_custom_show(query)
-    pagy = Pagy.new(count: SpotifyApi.search_shows(query).total, page: params[:page])
+    pagy = Pagy.new(items: 10, count: SpotifyApi.search_shows(query).total, page: params[:page])
     [pagy, SpotifyApi.search_shows(query, pagy.offset, pagy.items)]
   end
 

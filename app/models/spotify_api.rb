@@ -53,7 +53,7 @@ class SpotifyApi
     end
   end
 
-  def self.search_shows(query, offset= 0, limit= 20)
+  def self.search_shows(query, offset = 0, limit = 10)
     RSpotify::Show.search(query, offset: offset, limit: limit, market: "US")
   end
 

@@ -21,7 +21,7 @@ class RepliesController < ApplicationController
     current_user.replies.create(reply_params)
 
     respond_to do |format|
-      format.html { redirect_to episode(current_episode) }
+      format.html { redirect_to episode_path(current_episode) }
       format.turbo_stream do
         render turbo_stream: turbo_stream.update(
           "reply-form",

@@ -1,7 +1,39 @@
-# README
+# PodChat
 
-* Ruby version
-Ruby 3.2.2
-Rails 7.0.8
+PodChat lets listeners search Spotify shows, play embedded episodes and discuss them with timestamped comments and replies.
 
-* This is an app to chat about podcast
+## Local setup
+
+Use Ruby 3.4.13 with Bundler 2.7.0, a running PostgreSQL server with a local role that can create databases, and Redis on 127.0.0.1:6379 (database 1) for development broadcasts. For a single local server without Redis use `PODCHAT_ASYNC_CABLE=1 bin/dev`. Install native build tools and libpq headers if your platform needs them. With mise, run `mise install` and use an activated shell or prefix commands with `mise exec --`.
+
+Check that DATABASE_URL is unset and PGHOST and PGPORT select your local server. Rails prepares pod_chat_development and pod_chat_test. Use a fresh cluster for isolated work.
+
+```sh
+ruby -v
+gem install bundler -v 2.7.0 --no-document
+bundle config set --local path vendor/bundle
+bundle install
+bin/rails db:prepare
+bin/rails tailwindcss:build
+PARALLEL_WORKERS=1 bin/rails test
+bin/rails zeitwerk:check
+bin/dev
+```
+
+Open http://127.0.0.1:3000/ and follow Sign in. bin/dev installs Foreman if needed and runs Puma and the Tailwind watcher. Use Ctrl-C to stop both. No Node build is required. For one file run `bin/rails test test/controllers/comments_controller_test.rb`. Tests use the Action Cable test adapter. Build CSS before rendering pages on a fresh checkout.
+
+## Integrations
+
+Leave credentials unset for offline tests and the public landing page. Put local secrets in ignored .env only. Never commit real tokens or config/master.key.
+
+- SPOTIFY_ID and SPOTIFY_SECRET enable RSpotify client authentication at boot. Restart after changing them. Register the exact callback http://127.0.0.1:3000/users/auth/spotify/callback and start from that same origin. Devise posts to /users/auth/spotify. Requested scopes are in config/initializers/devise.rb. Use a permitted test account.
+- SENDGRID_API_KEY enables SMTP delivery. Development currently uses SendGrid too. Registration confirmation and password recovery need working mail settings.
+- Deployment uses DATABASE_URL or POD_CHAT_DATABASE_PASSWORD, REDIS_URL, Rails credentials via RAILS_MASTER_KEY as needed, and the usual PORT, RAILS_MAX_THREADS, RAILS_LOG_TO_STDOUT and RAILS_SERVE_STATIC_FILES settings. Dockerfile builds assets and fly.toml runs db:prepare on release. Check the Fly volume mounted at /rails/public before deploying as it can mask built assets.
+
+## Where to work
+
+Routes start at ApplicationController#index. Devise protects PodcastsController and EpisodesController. SpotifyApi wraps US-market catalog calls and playback/token requests. User tracks tokens. PostgreSQL stores users, comments and replies, with Spotify episode IDs as strings. Comment checks current playback before creation. Comment and Reply broadcast Turbo updates after commit. Views use ViewComponent, importmap, Stimulus and the Spotify iframe API.
+
+## Verification limits
+
+Live OAuth, catalog access, playback, SendGrid delivery and multi-browser Redis broadcasts require separate checks. Spotify [development-mode changes](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide) limit search to ten items and can omit profile email. The current signup flow requires email. Check app quota mode and profile fields before relying on Spotify sign-in. Treat stored access and refresh tokens as sensitive. The current schema stores them as strings.

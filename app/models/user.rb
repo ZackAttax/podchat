@@ -10,7 +10,7 @@ class User < ApplicationRecord
 
   def self.from_omniauth(params)
     user = User.find_or_initialize_by(email: params[:info][:email]) do |user|
-      user.spotify_serid = params[:uid]
+      user.spotify_uid = params[:uid]
       user.password = Devise.friendly_token[0, 20]
       user.skip_confirmation!
     end
