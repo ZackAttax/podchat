@@ -34,6 +34,12 @@ Leave credentials unset for offline tests and the public landing page. Put local
 
 Routes start at ApplicationController#index. Devise protects PodcastsController and EpisodesController. SpotifyApi wraps US-market catalog calls and playback/token requests. User tracks tokens. PostgreSQL stores users, comments and replies, with Spotify episode IDs as strings. Comment checks current playback before creation. Comment and Reply broadcast Turbo updates after commit. Views use ViewComponent, importmap, Stimulus and the Spotify iframe API.
 
+## Repairing legacy comments
+
+Comments require 1–5,000 characters of nonblank text, a Spotify episode ID, and a whole number of milliseconds. The migration keeps original values it repairs in `comments.legacy_values` and keeps each comment, author, and reply association. Overlong text is shortened in the discussion, with the full text retained. Old missing or negative positions sort at zero and display “Timestamp unavailable.”
+
+Comments with an unrecognized episode ID remain in the database with their replies and original value, unattached to an episode page. If you can verify the correct episode or timestamp from another source, update the field and clear its key from `legacy_values` in the same write. Clear the `content` key after resolving a preserved text value so a migration rollback retains the correction.
+
 ## Verification limits
 
 Live OAuth, catalog access, playback, SendGrid delivery and multi-browser Redis broadcasts require separate checks. Spotify [development-mode changes](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide) limit search to ten items and can omit profile email. The current signup flow requires email. Check app quota mode and profile fields before relying on Spotify sign-in. Treat stored access and refresh tokens as sensitive. The current schema stores them as strings.

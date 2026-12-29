@@ -11,7 +11,7 @@ class RepliesControllerTest < ActionDispatch::IntegrationTest
     assert_difference("Reply.count") do
       post comments_replies_create_path(comments(:one)), params: { reply: { content: "Yes", comment_id: comments(:one).id } }
     end
-    assert_redirected_to episode_path("MyString")
+    assert_redirected_to episode_path(comments(:one).episode)
   end
 
   test "Turbo resets the form after posting" do
