@@ -4,6 +4,17 @@ require "action_cable/test_helper"
 class CommentsControllerTest < ActionDispatch::IntegrationTest
   include ActionCable::TestHelper
 
+  test "an array-shaped comment returns a bad request without saving or broadcasting" do
+    sign_in users(:one)
+
+    assert_no_difference("Comment.count") do
+      assert_no_broadcasts(draft[:episode]) do
+        post comments_create_path(format: :turbo_stream), params: { comment: [draft] }
+      end
+    end
+    assert_response :bad_request
+  end
+
   test "only members can post" do
     post comments_create_path
     assert_redirected_to new_user_session_path
