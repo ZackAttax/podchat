@@ -45,19 +45,21 @@ export default class extends Controller {
     if (this.recovery) this.recovery.sawLiveUpdates = true
   }
 
-  preserveExistingComments(event) {
+  preserveExistingPosts(event) {
     const stream = event.target
-    const list = this.commentsTarget
-    const targetsList = stream.action === "prepend" && stream.target === list.id
-    const targetsComment = stream.action === "after" &&
-      document.getElementById(stream.target)?.parentElement === list
-    if (!targetsList && !targetsComment) return
+    const comments = this.commentsTarget
+    const target = document.getElementById(stream.target)
+    const list = stream.action === "after" ? target?.parentElement : target
+    const insertsComment = ["append", "prepend", "after"].includes(stream.action) && list === comments
+    const appendsReply = stream.action === "append" && list?.hasAttribute("data-expanded-comment-id") &&
+      comments.contains(list)
+    if (!insertsComment && !appendsReply) return
 
     const render = event.detail.render
     event.detail.render = (incoming) => {
       const existingIds = new Set(Array.from(list.children, (comment) => comment.id))
       for (const comment of Array.from(incoming.templateElement.content.children)) {
-        if (comment.hasAttribute("data-comment-id") && existingIds.has(comment.id)) comment.remove()
+        if (comment.id && existingIds.has(comment.id)) comment.remove()
       }
       return render(incoming)
     }
@@ -118,6 +120,14 @@ export default class extends Controller {
   mergeSnapshot(snapshot, updateCounts) {
     const comments = snapshot.querySelector("[data-discussion-comments]")
     const focused = document.activeElement
+
+    for (const incoming of snapshot.querySelectorAll("[data-discussion-author][data-deleted-author]")) {
+      const current = document.getElementById(incoming.id)
+      if (current && this.commentsTarget.contains(current)) {
+        current.textContent = incoming.textContent
+        current.setAttribute("data-deleted-author", "")
+      }
+    }
 
     if (updateCounts) {
       for (const comment of comments.children) {

@@ -48,6 +48,6 @@ class RepliesController < ApplicationController
   end
 
   def reply_params
-    params.permit(reply: [:content]).fetch(:reply, {})
+    params.expect(reply: [:content])
   end
 end

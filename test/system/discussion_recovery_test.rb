@@ -159,6 +159,39 @@ class DiscussionRecoveryTest < DiscussionBrowserTestCase
     end
   end
 
+  test "a delayed reply insertion keeps recovered replies in ID order" do
+    comment = Comment.create!(user: users(:one), episode: EPISODE, timestamp: 1_000, content: "Thread")
+
+    with_catalog do
+      observer = open_episode(users(:two))
+      using_session(observer) do
+        expand(comment)
+        disconnect_cable
+        first = comment.replies.create!(user: users(:one), content: "First reply")
+        second = comment.replies.create!(user: users(:one), content: "Second reply")
+        reconnect_cable
+        list = "##{comment.replies_list_id}-list"
+        assert_selector "#{list} > li", count: 2
+
+        html = ApplicationController.render(ReplyComponent.new(reply: first), layout: false)
+        stream = ApplicationController.helpers.turbo_stream.append("#{comment.replies_list_id}-list", html)
+        execute_script(<<~JS, stream.to_s)
+          document.addEventListener("turbo:before-stream-render", (event) => {
+            const render = event.detail.render
+            event.detail.render = async (stream) => {
+              await render(stream)
+              document.documentElement.dataset.delayedReplyRendered = "true"
+            }
+          }, { once: true })
+          Turbo.renderStreamMessage(arguments[0])
+        JS
+
+        assert_selector "html[data-delayed-reply-rendered]"
+        assert_equal [first, second].map { |reply| reply.id.to_s }, all("#{list} > li").map { |item| item[:id] }
+      end
+    end
+  end
+
   private
 
   def with_catalog
