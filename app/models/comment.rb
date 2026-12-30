@@ -44,14 +44,17 @@ class Comment < ApplicationRecord
 
   def append_new_comment
     reload
-    broadcast_append_to(
-      self.episode,
-      target: determine_target_value,
-      html: ApplicationController.render(
-        CommentComponent.new(comment: self),
-        layout: false
-      )
-    )
+    author_id = user_id
+    render_post = -> { ApplicationController.render(CommentComponent.new(comment: self), layout: false) }
+    html = render_post.call
+
+    User.while_discussion_author_locked(author_id) do |author_exists|
+      if author_id && !author_exists
+        reload
+        html = render_post.call
+      end
+      broadcast_append_to(episode, target: determine_target_value, html: html)
+    end
   end
 
   def determine_target_value

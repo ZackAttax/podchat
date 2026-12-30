@@ -13,6 +13,15 @@ class User < ApplicationRecord
     username.presence || "Listener #{id}"
   end
 
+  def self.while_discussion_author_locked(author_id)
+    return yield(false) unless author_id
+
+    transaction do
+      # Deletion takes the same row lock before removing authorship.
+      yield lock.find_by(id: author_id).present?
+    end
+  end
+
   def delete_account!
     self.class.transaction(requires_new: true) do |transaction|
       lock!

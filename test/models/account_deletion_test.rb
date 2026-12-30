@@ -97,10 +97,57 @@ class AccountDeletionTest < ActiveSupport::TestCase
     end
   end
 
+  test "delayed comment creation never publishes a deleted author's rendered username" do
+    comment = comments(:one)
+    assert_safe_delayed_publication(comment, CommentComponent, comment.episode) do
+      comment.send(:append_new_comment)
+    end
+  end
+
+  test "delayed reply creation never publishes a deleted author's rendered username" do
+    reply = replies(:one)
+    assert_safe_delayed_publication(reply, ReplyComponent, reply.comment.episode) do
+      reply.append_new_reply
+    end
+  end
+
   test "new comments and replies still require a listener" do
     comment = comments(:one)
 
     refute Comment.new(episode: comment.episode, content: "No author").valid?
     refute Reply.new(comment: comment, content: "No author").valid?
+  end
+
+  private
+
+  def assert_safe_delayed_publication(post, component, episode)
+    author = post.user
+    username = author.public_username
+    rendered_before_deletion = nil
+    factory = Object.new
+    factory.define_singleton_method(:new) do |**attributes|
+      instance = component.new(**attributes)
+      render = instance.method(:render_in)
+      instance.define_singleton_method(:render_in) do |*args, **kwargs, &block|
+        html = render.call(*args, **kwargs, &block)
+        unless rendered_before_deletion
+          rendered_before_deletion = html
+          author.delete_account!
+        end
+        html
+      end
+      instance
+    end
+
+    streams = capture_turbo_stream_broadcasts(episode) do
+      stub_const(Object, component.name.to_sym, factory) { yield }
+    end
+
+    assert_includes rendered_before_deletion, username
+    attribution = streams.find_index { |stream| stream["target"] == dom_id(post, :author) }
+    insertion = streams.find_index { |stream| stream["action"] == "append" }
+    assert_operator attribution, :<, insertion
+    assert_includes streams[insertion].text, "Deleted listener"
+    refute_includes streams[insertion].text, username
   end
 end
