@@ -53,7 +53,7 @@ class DiscussionRecoveryTest < DiscussionBrowserTestCase
 
       expected = [earliest, first, middle, overlap, second, tied, last, live]
       using_session(observer) do
-        assert_no_text "Live after a missing predecessor"
+        assert_text "Live after a missing predecessor"
         assert_text "Live after the last comment"
         execute_script("window.releaseSnapshot()")
         assert_discussion_order(expected)
