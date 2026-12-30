@@ -18,14 +18,13 @@ class UserTest < ActiveSupport::TestCase
     assert user.errors[:username].present?
   end
 
-  test "Spotify signup stores the provider id and retains a non-rotated refresh token" do
+  test "Spotify signup stores the provider id and OAuth credentials" do
     user = User.from_omniauth(uid: "abc", info: { email: "listener@example.test" },
       credentials: { token: "first", refresh_token: "refresh", expires_at: 1.hour.from_now.to_i })
     assert user.persisted?
     assert_equal "abc", user.spotify_uid
     assert user.confirmed?
-    user.update_tokens(access_token: "second", expires_in: 3600)
     assert_equal "refresh", user.reload.refresh_token
-    assert_equal "second", user.access_token
+    assert_equal "first", user.access_token
   end
 end

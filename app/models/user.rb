@@ -1,5 +1,4 @@
 # frozen_string_literal: true
-require 'date'
 class User < ApplicationRecord
   devise :database_authenticatable, :registerable,
          :recoverable, :rememberable, :validatable,
@@ -17,7 +16,8 @@ class User < ApplicationRecord
     return yield(false) unless author_id
 
     transaction do
-      # Deletion takes the same row lock before removing authorship.
+      # Keep the synchronous broadcast inside the lock so it cannot arrive after deletion.
+      # Slow Cable publication can delay this author's account deletion.
       yield lock.find_by(id: author_id).present?
     end
   end
@@ -58,44 +58,6 @@ class User < ApplicationRecord
     user.token_expires_at = Time.at(params[:credentials][:expires_at])
     user.save
     user
-  end
-
-  def get_currently_playing_episode_and_timestamp
-    response = self.get_currently_playing
-    id = response.dig('item', 'id')
-    timestamp = response.dig('progress_ms')
-    { id: id, timestamp: timestamp }
-  end
-
-  def get_currently_playing
-    check_token
-    response = SpotifyApi.get_currently_playing(self.access_token)
-    if response[:code] == "401"
-      refresh_response = SpotifyApi.get_refresh_token(self.refresh_token)
-      update_tokens(refresh_response) if refresh_response[:code] == "200"
-      SpotifyApi.get_currently_playing(self.access_token)
-    else
-      response
-    end
-  end
-
-  def check_token
-    if token_expired?
-      refresh_response = SpotifyApi.get_refresh_token(self.refresh_token)
-      update_tokens(refresh_response) if refresh_response[:code] == "200"
-    end
-  end
-
-  def update_tokens(response)
-    self.access_token = response[:access_token]
-    self.refresh_token = response[:refresh_token] if response[:refresh_token].present?
-    self.token_expires_at = Time.now + response[:expires_in]
-    self.save
-  end
-
-  def token_expired?
-    current_datetime = DateTime.now
-    token_expires_at < current_datetime
   end
 
   private

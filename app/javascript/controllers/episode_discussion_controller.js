@@ -1,5 +1,8 @@
 import { Controller } from "@hotwired/stimulus"
 
+const INITIAL_RETRY_DELAY = 1000
+const MAX_RETRY_DELAY = 30000
+
 export default class extends Controller {
   static targets = ["stream", "comments"]
   static values = { episode: String, url: String }
@@ -7,6 +10,7 @@ export default class extends Controller {
   connect() {
     this.suspended = false
     this.seenConnection = false
+    this.failureDelay = INITIAL_RETRY_DELAY
     this.observer = new MutationObserver(() => this.subscriptionChanged())
     this.observer.observe(this.streamTarget, { attributeFilter: ["connected"] })
     this.subscriptionChanged()
@@ -26,6 +30,7 @@ export default class extends Controller {
     clearTimeout(this.retryTimer)
     this.recovery?.controller.abort()
     this.recovery = null
+    this.failureDelay = INITIAL_RETRY_DELAY
   }
 
   subscriptionChanged() {
@@ -53,7 +58,13 @@ export default class extends Controller {
     const insertsComment = ["append", "prepend", "after"].includes(stream.action) && list === comments
     const appendsReply = stream.action === "append" && list?.hasAttribute("data-expanded-comment-id") &&
       comments.contains(list)
-    if (!insertsComment && !appendsReply) return
+    if (appendsReply) {
+      event.detail.render = (incoming) => {
+        if (list.isConnected) mergeOrdered(list, incoming.templateContent, (left, right) => compareIds(left.id, right.id))
+      }
+      return
+    }
+    if (!insertsComment) return
 
     const render = event.detail.render
     event.detail.render = (incoming) => {
@@ -70,6 +81,12 @@ export default class extends Controller {
       this.commentsTarget.querySelectorAll("[data-expanded-comment-id]"),
       (list) => [list.dataset.expandedCommentId, list]
     ))
+  }
+
+  nextFailureDelay() {
+    const delay = this.failureDelay
+    this.failureDelay = Math.min(delay * 2, MAX_RETRY_DELAY)
+    return delay
   }
 
   async recover() {
@@ -89,8 +106,9 @@ export default class extends Controller {
         redirect: "manual",
         signal: request.controller.signal
       })
+      if (!this.canRecover || this.recovery !== request) return
       if (!response.ok) {
-        if (response.status >= 500) retryDelay = 1000
+        if (response.status >= 500) retryDelay = this.nextFailureDelay()
         return
       }
 
@@ -102,13 +120,13 @@ export default class extends Controller {
       if (snapshot?.dataset.discussionSnapshot !== this.episodeValue) return
 
       this.mergeSnapshot(snapshot, !request.sawLiveUpdates)
-      // A live insertion can target a predecessor missing at the time it arrives.
+      this.failureDelay = INITIAL_RETRY_DELAY
       // Read again if the socket or an expanded thread changed during the request.
       if (request.sawLiveUpdates || [...this.expandedReplies()].some(([id, list]) => expanded.get(id) !== list)) {
         retryDelay = 250
       }
     } catch (error) {
-      if (error.name !== "AbortError") retryDelay = 1000
+      if (this.recovery === request && error.name !== "AbortError") retryDelay = this.nextFailureDelay()
     } finally {
       if (this.recovery === request) {
         this.recovery = null

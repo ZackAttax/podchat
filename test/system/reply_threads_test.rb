@@ -104,7 +104,7 @@ class ReplyThreadsTest < DiscussionBrowserTestCase
     spotify = Object.new
     spotify.define_singleton_method(:find_episode) { |_id| episode }
 
-    stub_const(SpotifyApi, :CATALOG, spotify, &block)
+    stub_spotify_api(find_episode: spotify.method(:find_episode), &block)
   end
 
 

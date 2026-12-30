@@ -11,7 +11,7 @@ class PodcastsControllerTest < ActionDispatch::IntegrationTest
       @calls = []
     end
 
-    def search_shows(query, offset:, limit:)
+    def search_shows(query, offset, limit)
       record(:search, query, offset, limit)
     end
 
@@ -224,7 +224,8 @@ class PodcastsControllerTest < ActionDispatch::IntegrationTest
   def with_catalog(**responses)
     sign_in users(:one)
     catalog = RecordingCatalog.new(responses)
-    stub_const(SpotifyApi, :CATALOG, catalog) { yield catalog.calls }
+    methods = %i[search_shows find_show show_episodes find_episode].to_h { |name| [name, catalog.method(name)] }
+    stub_spotify_api(**methods) { yield catalog.calls }
   end
 
   def catalog_show(total: 1, images: [])

@@ -37,7 +37,6 @@ class Comment < ApplicationRecord
 
   private
 
-
   def append_new_comment
     reload
     author_id = user_id

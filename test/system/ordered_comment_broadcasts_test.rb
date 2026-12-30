@@ -11,7 +11,7 @@ class OrderedCommentBroadcastsTest < DiscussionBrowserTestCase
     spotify = Object.new
     spotify.define_singleton_method(:find_episode) { |_id| episode }
 
-    stub_const(SpotifyApi, :CATALOG, spotify) do
+    stub_spotify_api(find_episode: spotify.method(:find_episode)) do
       poster = open_discussion(users(:one), episode_id)
       observer = open_discussion(users(:two), episode_id)
 

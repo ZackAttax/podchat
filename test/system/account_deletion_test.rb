@@ -21,7 +21,7 @@ class AccountDeletionSystemTest < ApplicationSystemTestCase
     spotify = Object.new
     spotify.define_singleton_method(:find_episode) { |_id| episode }
 
-    stub_const(SpotifyApi, :CATALOG, spotify) do
+    stub_spotify_api(find_episode: spotify.method(:find_episode)) do
       other_author_session = browser_session(author, episode_path(episode_id))
       observer_session = browser_session(observer, episode_path(episode_id))
       reconnecting_session = browser_session(observer, episode_path(episode_id))

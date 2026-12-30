@@ -8,8 +8,7 @@ class EpisodesController < ApplicationController
       add_breadcrumb show.name, podcasts_show_url(show.id, query: catalog_query)
     end
     add_breadcrumb @episode.name, episode_url(@episode.id, query: catalog_query)
-    @comments = Comment.by_episode_in_order_by_timestamp(@episode.id).includes(:user)
-    @reply_counts = Reply.where(comment_id: @comments.map(&:id)).group(:comment_id).count
+    load_discussion(@episode.id)
     @comment = Comment.new(episode: @episode.id)
   end
 
@@ -17,9 +16,7 @@ class EpisodesController < ApplicationController
     @episode_id = params[:id]
     return head :not_found unless Comment::EPISODE_ID.match?(@episode_id)
 
-    @comments = Comment.by_episode_in_order_by_timestamp(@episode_id).includes(:user).load
-    replies = Reply.where(comment_id: @comments.map(&:id))
-    @reply_counts = replies.group(:comment_id).count
+    replies = load_discussion(@episode_id)
     expanded = params.permit(expanded: []).fetch(:expanded, [])
     @expanded_replies = replies.where(comment_id: expanded).includes(:user).order(:id).group_by(&:comment_id)
 
@@ -31,5 +28,13 @@ class EpisodesController < ApplicationController
   end
 
   def search
+  end
+  private
+
+  def load_discussion(episode_id)
+    @comments = Comment.by_episode_in_order_by_timestamp(episode_id).includes(:user).load
+    replies = Reply.where(comment_id: @comments.map(&:id))
+    @reply_counts = replies.group(:comment_id).count
+    replies
   end
 end

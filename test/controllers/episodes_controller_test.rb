@@ -20,7 +20,7 @@ class EpisodesControllerTest < ActionDispatch::IntegrationTest
     collapsed.replies.create!(user: users(:one), content: "Collapsed reply")
     outside.replies.create!(user: users(:one), content: "Unrelated reply")
 
-    stub_const(SpotifyApi, :CATALOG, Object.new) do
+    stub_spotify_api(find_episode: ->(*) { flunk "Recovery should not call Spotify" }) do
       get episode_discussion_path(expanded.episode), params: { expanded: [expanded.id, outside.id] }
     end
 
@@ -45,7 +45,7 @@ class EpisodesControllerTest < ActionDispatch::IntegrationTest
     spotify = Object.new
     spotify.define_singleton_method(:find_episode) { |_id| episode }
 
-    stub_const(SpotifyApi, :CATALOG, spotify) do
+    stub_spotify_api(find_episode: spotify.method(:find_episode)) do
       load_collapsed_discussion(episode_id)
       assert_select "#comment-list > li", count: 2
       assert_select "#comment-#{comments(:one).id}-link-to-replies", text: "1 Reply"

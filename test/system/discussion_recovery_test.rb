@@ -115,6 +115,79 @@ class DiscussionRecoveryTest < DiscussionBrowserTestCase
     end
   end
 
+  test "recovery backs off after server and network failures and eventually catches up" do
+    with_catalog do
+      observer = open_episode(users(:two))
+      using_session(observer) do
+        disconnect_cable
+        comment = Comment.create!(user: users(:one), episode: EPISODE, timestamp: 1_000, content: "Missed comment")
+
+        execute_script(<<~JS)
+          const fetchSnapshot = window.fetch.bind(window)
+          const schedule = window.setTimeout.bind(window)
+          const retryDelays = []
+          let attempts = 0
+          let waitingForRetry = false
+
+          window.fetch = (input, options) => {
+            if (!new URL(input instanceof Request ? input.url : input, location.origin).pathname.endsWith("/discussion") || ++attempts > 7) {
+              return fetchSnapshot(input, options)
+            }
+
+            waitingForRetry = true
+            return attempts === 2 ? Promise.reject(new TypeError("Connection lost")) :
+              Promise.resolve(new Response(null, { status: 503 }))
+          }
+
+          window.setTimeout = (callback, delay, ...args) => {
+            if (!waitingForRetry) return schedule(callback, delay, ...args)
+
+            waitingForRetry = false
+            retryDelays.push(delay)
+            document.documentElement.dataset.retryCount = retryDelays.length
+            window.runRecoveryRetry = callback
+          }
+
+          window.retryDelays = retryDelays
+        JS
+        reconnect_cable
+
+        1.upto(7) do |retry_number|
+          assert_selector "html[data-retry-count='#{retry_number}']"
+          execute_script("window.runRecoveryRetry()")
+        end
+
+        assert_discussion_order([comment])
+        assert_equal [1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000], evaluate_script("window.retryDelays")
+      end
+    end
+  end
+
+  test "leaving the discussion to sign out cancels pending recovery and unsubscribes" do
+    with_catalog do
+      observer = open_episode(users(:two))
+      using_session(observer) do
+        watch_snapshots
+        disconnect_cable
+        pause_next_snapshot
+        reconnect_cable
+        assert_selector "html[data-snapshot-paused]"
+        execute_script("window.oldDiscussionStream = document.querySelector('turbo-cable-stream-source')")
+
+        execute_script("Turbo.visit(arguments[0])", root_path)
+        assert_current_path root_path
+        assert evaluate_script("window.pausedSnapshotSignal.aborted")
+        assert evaluate_script("!window.oldDiscussionStream.isConnected && !window.oldDiscussionStream.hasAttribute('connected')")
+        click_button "Log out"
+        assert_link "Sign in"
+
+        visit episode_path(EPISODE)
+        assert_current_path new_user_session_path
+        assert_no_selector "turbo-cable-stream-source"
+      end
+    end
+  end
+
   test "a delayed live insertion preserves the recovered comment's reply draft" do
     with_catalog do
       observer = open_episode(users(:two))
@@ -192,6 +265,36 @@ class DiscussionRecoveryTest < DiscussionBrowserTestCase
     end
   end
 
+  test "an earlier live reply inserts ahead of a newer reply that arrived first" do
+    comment = Comment.create!(user: users(:one), episode: EPISODE, timestamp: 1_000, content: "Thread")
+    list_id = "#{comment.replies_list_id}-list"
+
+    with_catalog do
+      observer = open_episode(users(:two))
+      using_session(observer) do
+        expand(comment)
+        execute_script(<<~JS, list_id)
+          const listId = arguments[0]
+          document.addEventListener("turbo:before-stream-render", function holdReply(event) {
+            if (event.target.action !== "append" || event.target.target !== listId) return
+
+            document.removeEventListener("turbo:before-stream-render", holdReply, true)
+            event.preventDefault()
+            window.heldReply = event.target.outerHTML
+          }, true)
+        JS
+
+        first = comment.replies.create!(user: users(:one), content: "First reply")
+        second = comment.replies.create!(user: users(:one), content: "Second reply")
+        assert_selector "##{list_id} > li", text: "Second reply", count: 1
+        assert_no_text "First reply"
+        execute_script("Turbo.renderStreamMessage(window.heldReply)")
+        assert_selector "##{list_id} > li", count: 2
+        assert_equal [first, second].map { |reply| reply.id.to_s }, all("##{list_id} > li").map { |item| item[:id] }
+      end
+    end
+  end
+
   private
 
   def with_catalog
@@ -201,7 +304,7 @@ class DiscussionRecoveryTest < DiscussionBrowserTestCase
     spotify.define_singleton_method(:find_episode) do |id|
       episode.new(id, "Example episode", "spotify:episode:#{id}", { "spotify" => "https://open.spotify.com/episode/#{id}" }, show)
     end
-    stub_const(SpotifyApi, :CATALOG, spotify) { yield }
+    stub_spotify_api(find_episode: spotify.method(:find_episode)) { yield }
   end
 
   def open_episode(user)

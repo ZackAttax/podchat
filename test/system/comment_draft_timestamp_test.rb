@@ -65,14 +65,29 @@ class CommentDraftTimestampTest < ApplicationSystemTestCase
     with_episode do
       play_at(nil)
       fill_in "Add your comment", with: "Draft without playback"
-      play_at(735_000)
       assert_position "Playback position unavailable"
       assert_no_button "Post", exact: true
       click_button "Post at 00:00:00", exact: true
 
       assert_field "Add your comment", with: ""
       assert_equal 0, Comment.find_by!(content: "Draft without playback").timestamp
+    end
+  end
+
+  test "a draft started without playback captures the first valid position only" do
+    with_episode do
+      fill_in "Add your comment", with: "Draft before playback"
+      assert_button "Post at 00:00:00", exact: true
+
+      play_at(735_000)
       assert_position "00:12:15"
+      assert_no_button "Post at 00:00:00", exact: true
+      play_at(765_000)
+      assert_position "00:12:15"
+      click_button "Post", exact: true
+
+      assert_field "Add your comment", with: ""
+      assert_equal 735_000, Comment.find_by!(content: "Draft before playback").timestamp
     end
   end
 
@@ -131,7 +146,7 @@ class CommentDraftTimestampTest < ApplicationSystemTestCase
       )
     end
 
-    stub_const(SpotifyApi, :CATALOG, spotify) do
+    stub_spotify_api(find_episode: spotify.method(:find_episode)) do
       visit episode_path(comments(:one).episode)
       assert_selector "#embed-iframe [data-test-spotify-uri]", visible: :all
       yield

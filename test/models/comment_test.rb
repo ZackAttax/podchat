@@ -50,14 +50,12 @@ class CommentTest < ActiveSupport::TestCase
     assert_nil comment.human_readable_timestamp
   end
 
-  test "persists the draft position with expired credentials during a Spotify outage" do
+  test "persists the draft position with expired credentials without a Spotify request" do
     user = users(:one)
     user.update!(access_token: "offline-test-token", token_expires_at: 1.hour.ago)
-    spotify = Object.new
-    spotify.define_singleton_method(:get_currently_playing) { |*| raise "Spotify unavailable" }
-    spotify.define_singleton_method(:get_refresh_token) { |*| raise "Spotify unavailable" }
+    no_catalog_request = ->(*) { flunk "Posting must not call Spotify" }
 
-    stub_const(Object, :SpotifyApi, spotify) do
+    stub_spotify_api(find_episode: no_catalog_request) do
       comment = Comment.create!(@attributes.merge(timestamp: 735_000))
       assert_equal 735_000, comment.reload.timestamp
     end

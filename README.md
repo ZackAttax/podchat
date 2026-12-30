@@ -69,7 +69,7 @@ Leave credentials unset for offline tests and the public landing page. Put local
 
 ## Where to work
 
-Routes start at ApplicationController#index. Devise protects PodcastsController and EpisodesController. SpotifyApi wraps US-market catalog calls and playback/token requests. User tracks tokens. PostgreSQL stores users, comments and replies, with Spotify episode IDs as strings. The comment form captures the player position when the listener starts typing. If no position is available, the listener can post at the episode start. Comment and Reply broadcast Turbo updates after commit. Views use ViewComponent, importmap, Stimulus and the Spotify iframe API.
+Routes start at ApplicationController#index. Devise protects PodcastsController and EpisodesController. SpotifyApi wraps US-market catalog calls. User stores OAuth credentials for sign-in. PostgreSQL stores users, comments and replies, with Spotify episode IDs as strings. The comment form captures the player position when the listener starts typing. If playback starts mid-draft, it captures the first position the player reports. Until then, the listener can post at the episode start. Comment and Reply broadcast Turbo updates after commit. Views use ViewComponent, importmap, Stimulus and the Spotify iframe API.
 
 ## Repairing legacy comments
 

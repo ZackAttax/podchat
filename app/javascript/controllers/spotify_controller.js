@@ -53,7 +53,9 @@ export default class extends Controller {
   }
 
   capturePosition() {
-    this.draftTarget.dataset.timestampCaptured = "true"
+    const draft = this.draftTarget
+    draft.dataset.composing = "true"
+    if (this.position !== null) draft.dataset.timestampCaptured = "true"
   }
 
   createEmbed(signal) {
@@ -104,6 +106,9 @@ export default class extends Controller {
       this.timestampLabelTarget.textContent = "Playback position unavailable"
       return
     }
+
+    // If playback starts mid-draft, capture the first available position.
+    if (draft.dataset.composing === "true") draft.dataset.timestampCaptured = "true"
 
     const elapsed = Math.floor(this.position / 1000)
     const hours = Math.floor(elapsed / 3600)
