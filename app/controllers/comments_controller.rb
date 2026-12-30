@@ -28,6 +28,6 @@ class CommentsController < ApplicationController
   private
 
   def comment_params
-    params.permit(comment: [:episode, :timestamp, :content]).fetch(:comment, {})
+    params.expect(comment: [:episode, :timestamp, :content])
   end
 end

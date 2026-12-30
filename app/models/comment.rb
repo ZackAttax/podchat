@@ -6,9 +6,10 @@ class Comment < ApplicationRecord
 
   after_create_commit :append_new_comment
   scope :by_episode_in_order_by_timestamp, ->(episode) { where(episode: episode).order(timestamp: :asc) }
-  belongs_to :user
+  belongs_to :user, optional: true
   has_many :replies
 
+  validates :user, presence: true, on: :create
   validates :content, presence: true, length: { maximum: MAX_CONTENT_LENGTH }
   validates :episode, format: { with: EPISODE_ID, message: "must be a 22-character Spotify episode ID" }
   validates :timestamp, numericality: {
@@ -45,14 +46,18 @@ class Comment < ApplicationRecord
   end
 
   def append_new_comment
-    broadcast_append_to(
-      self.episode,
-      target: determine_target_value,
-      html: ApplicationController.render(
-        CommentComponent.new(comment: self),
-        layout: false
-      )
-    )
+    reload
+    author_id = user_id
+    render_post = -> { ApplicationController.render(CommentComponent.new(comment: self), layout: false) }
+    html = render_post.call
+
+    User.while_discussion_author_locked(author_id) do |author_exists|
+      if author_id && !author_exists
+        reload
+        html = render_post.call
+      end
+      broadcast_append_to(episode, target: determine_target_value, html: html)
+    end
   end
 
   def determine_target_value

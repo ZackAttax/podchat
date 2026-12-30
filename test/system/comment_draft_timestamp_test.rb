@@ -131,7 +131,7 @@ class CommentDraftTimestampTest < ApplicationSystemTestCase
       )
     end
 
-    stub_const(Object, :SpotifyApi, spotify) do
+    stub_const(SpotifyApi, :CATALOG, spotify) do
       visit episode_path(comments(:one).episode)
       assert_selector "#embed-iframe [data-test-spotify-uri]", visible: :all
       yield

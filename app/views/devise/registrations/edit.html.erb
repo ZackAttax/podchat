@@ -36,8 +36,18 @@
   </div>
 <% end %>
 
-<h3>Cancel my account</h3>
+<section class="my-6 space-y-3" aria-labelledby="delete-account-heading">
+  <h3 id="delete-account-heading" class="font-semibold">Delete my account</h3>
+  <p>This permanently deletes your PodChat profile, sign-in details, and stored Spotify connection.</p>
+  <p>Your comments and replies will stay visible in their threads, with their text and timestamps, under “Deleted listener.”</p>
 
-<div>Unhappy? <%= button_to "Cancel my account", registration_path(resource_name), data: { confirm: "Are you sure?", turbo_confirm: "Are you sure?" }, method: :delete %></div>
+  <%= form_with scope: :account_deletion, url: registration_path(resource_name), method: :delete, class: "space-y-2" do |form| %>
+    <div>
+      <%= form.label :confirmation, "Type DELETE to confirm", class: "block text-sm font-medium" %>
+      <%= form.text_field :confirmation, required: true, autocomplete: "off", class: "rounded border-gray-400" %>
+    </div>
+    <%= form.submit "Delete my account", class: "rounded bg-red-700 px-4 py-2 font-medium text-white hover:bg-red-800" %>
+  <% end %>
+</section>
 
 <%= link_to "Back", :back %>
