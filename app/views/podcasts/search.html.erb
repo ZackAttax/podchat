@@ -10,17 +10,19 @@
     </div>
   <% end %>
 
-  <% if @pagy.present? %>
-    <div class="mt-4">
-      <%== pagy_nav(@pagy) %>
-    </div>
+  <% if @search_error %>
+    <p role="alert" class="mt-4 text-sm text-red-700"><%= @search_error %></p>
   <% end %>
 
-  <ul role="list" class="divide-y divide-gray-100">
-    <%= render PodcastComponent.with_collection(@podcasts) %>
-  </ul>
+  <% if @podcasts&.any? %>
+    <ul role="list" class="divide-y divide-gray-100">
+      <%= render PodcastComponent.with_collection(@podcasts, query: @query) %>
+    </ul>
+  <% elsif @podcasts %>
+    <p class="mt-4">No podcasts found on this page.</p>
+  <% end %>
 
-  <% if @pagy.present? %>
+  <% if @pagy && @pagy.pages > 1 %>
     <div class="mt-4">
       <%== pagy_nav(@pagy) %>
     </div>

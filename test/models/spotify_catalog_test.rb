@@ -65,7 +65,7 @@ class SpotifyCatalogTest < ActiveSupport::TestCase
                  URI.decode_www_form(search_uri.query).to_h)
     5.times { release << true }
 
-    assert_instance_of Catalog::Unavailable, failed.value
+    assert_instance_of Catalog::TimedOut, failed.value
     assert_equal "Net::ReadTimeout", failed.value.message
     assert_instance_of Catalog::SearchResults, search.value
     assert_instance_of Catalog::Show, search.value.items.first
@@ -136,6 +136,40 @@ class SpotifyCatalogTest < ActiveSupport::TestCase
     assert_raises(Catalog::Unavailable) { catalog.find_show("show") }
     assert_raises(Catalog::Unavailable) { catalog.find_show("show") }
     assert_equal "Example Show", catalog.find_show("show").name
+  end
+
+  test "rate limiting returns the advertised retry delay without repeating the request" do
+    requests = []
+    throttled = response(Net::HTTPTooManyRequests, {})
+    throttled["Retry-After"] = "25"
+    catalog = StubCatalog.new do |uri, request|
+      requests << uri.path
+      if request.is_a?(Net::HTTP::Post)
+        response(Net::HTTPOK, access_token: "test-token", expires_in: 3600)
+      else
+        throttled
+      end
+    end
+
+    error = assert_raises(Catalog::RateLimited) { catalog.search_shows("example", offset: 0, limit: 10) }
+    assert_equal 25, error.retry_after
+    assert_equal ["/api/token", "/v1/search"], requests
+  end
+
+  test "restricted episodes can be read even when playback and show metadata are unavailable" do
+    catalog = StubCatalog.new do |_uri, request|
+      if request.is_a?(Net::HTTP::Post)
+        response(Net::HTTPOK, access_token: "test-token", expires_in: 3600)
+      else
+        response(Net::HTTPOK, id: "episode", name: "Example Episode", is_playable: false, uri: "spotify:episode:episode")
+      end
+    end
+
+    episode = catalog.find_episode("episode")
+    assert_equal "episode", episode.id
+    assert_nil episode.show
+    assert_nil episode.uri
+    assert_empty episode.external_urls
   end
 
   private

@@ -1,6 +1,10 @@
-<div class="mt-5 ml-5 w-96" data-controller="spotify discussion-attribution" data-action="turbo:before-stream-render@document->discussion-attribution#rememberDeletion" data-spotify-uri-value="<%= @episode.uri %>">
-  <div id="embed-iframe" data-spotify-target="episode"></div>
-  
+<div class="mt-5 ml-5 w-96" data-controller="<%= @episode.uri.present? ? "spotify " : "" %>discussion-attribution" data-action="turbo:before-stream-render@document->discussion-attribution#rememberDeletion" data-spotify-uri-value="<%= @episode.uri %>">
+  <% if @episode.uri.present? %>
+    <div id="embed-iframe" data-spotify-target="episode"></div>
+  <% else %>
+    <p class="mb-5">Spotify playback is unavailable for this episode.</p>
+  <% end %>
+
   <div class="mb-5">
     <% if (spotify_url = @episode.external_urls["spotify"]).present? %>
       <%= link_to "Listen on Spotify", spotify_url, target: "_blank", class: "bg-green-500 text-white px-4 py-2 rounded-md hover:bg-green-700 focus:outline-none focus:shadow-outline-green active:bg-green-800" %>
