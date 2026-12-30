@@ -17,7 +17,8 @@ class ApplicationController < ActionController::Base
     add_breadcrumb "Search", podcasts_search_path
   end
 
-  def spotify_unavailable
+  def spotify_unavailable(error)
+    logger.warn("Spotify catalog unavailable: #{error.message}")
     render "application/catalog_error", status: :service_unavailable,
            locals: { message: "Spotify is temporarily unavailable. Please try again in a moment." }
   end
