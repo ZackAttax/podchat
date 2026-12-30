@@ -1,0 +1,7 @@
+<%# locals: (images:, size_classes:) %>
+<% artwork = images.find { |image| image["url"].is_a?(String) && image["url"].present? }&.fetch("url") %>
+<% if artwork %>
+  <img class="<%= size_classes %> bg-gray-50 object-contain" src="<%= artwork %>" alt="" loading="lazy">
+<% else %>
+  <span class="<%= size_classes %> grid place-items-center bg-gray-100 text-center text-xs leading-tight text-gray-600">No artwork</span>
+<% end %>

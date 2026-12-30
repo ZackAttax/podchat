@@ -1,15 +1,43 @@
-<div id= "comment-form" class="mt-6 flex gap-x-3">
+<% editing_timestamp = comment.errors[:timestamp].any? %>
+<% position_available = editing_timestamp || !comment.timestamp.nil? %>
+<div id="comment-form" class="mt-6 flex gap-x-3">
   <img src="https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?ixlib=rb-1.2.1&ixid=eyJhcHBfaWQiOjEyMDd9&auto=format&fit=facearea&facepad=2&w=256&h=256&q=80" alt="" class="h-6 w-6 flex-none rounded-full bg-gray-50">
-  <%= form_with model: comment, id: "new_comment_form", url: comments_create_path, method: :post, data: {turbo_frame: "episode"}, class: "relative flex-auto" do |form| %>
+  <%= form_with model: comment, id: "new_comment_form", url: comments_create_path, method: :post,
+        data: { turbo_frame: "episode", spotify_target: "draft", timestamp_captured: comment.errors.any? },
+        class: "relative flex-auto" do |form| %>
+    <% if comment.errors.any? %>
+      <ul role="alert" class="mb-3 list-disc pl-5 text-sm text-red-700">
+        <% comment.errors.full_messages.each do |message| %>
+          <li><%= message %></li>
+        <% end %>
+      </ul>
+    <% end %>
     <div class="overflow-hidden rounded-lg pb-12 shadow-sm ring-1 ring-inset ring-gray-300 focus-within:ring-2 focus-within:ring-indigo-600">
       <div class="flex">
-        <%= form.label :comment, "Add your comment", class: "block ml-3 mt-2 text-sm font-medium leading-6 text-gray-900" %>
-        <%= form.label :comment,  value: '00:00:00', 'data-spotify-target': 'timestampLabel', class: "block ml-3 mt-2 text-sm font-medium leading-6 text-gray-900" %>
-        <%= form.hidden_field :timestamp, value: 0, 'data-spotify-target': 'timestamp' %>
+        <%= form.label :content, "Add your comment", class: "block ml-3 mt-2 text-sm font-medium leading-6 text-gray-900" %>
+        <span data-spotify-target="timestampLabel" class="block ml-3 mt-2 text-sm font-medium leading-6 text-gray-900">
+          <%= editing_timestamp ? "Timestamp unavailable" : (comment.human_readable_timestamp || "Playback position unavailable") %>
+        </span>
       </div>
-      <%= form.hidden_field :episode, value: episode %>
-      <%= form.text_area :content, rows: 4, data: { spotify_target: 'textArea'  }, class: "block w-full resize-none border-0 bg-transparent py-1.5 text-gray-900 placeholder:text-gray-400 focus:ring-0 sm:text-sm sm:leading-6", placeholder: "Add your comment..." %>
+      <% if editing_timestamp %>
+        <%= form.label :timestamp, "Timestamp in milliseconds", class: "block ml-3 mt-2 text-sm" %>
+        <%= form.text_field :timestamp, value: comment.timestamp_before_type_cast, inputmode: "numeric", class: "ml-3" %>
+      <% else %>
+        <%= form.hidden_field :timestamp, disabled: !position_available, data: { spotify_target: "timestamp" } %>
+      <% end %>
+      <% if comment.errors[:episode].any? %>
+        <%= form.label :episode, "Spotify episode ID", class: "block ml-3 mt-2 text-sm" %>
+        <%= form.text_field :episode, class: "ml-3" %>
+      <% else %>
+        <%= form.hidden_field :episode %>
+      <% end %>
+      <%= form.text_area :content, rows: 4, data: { action: "input->spotify#capturePosition" },
+            class: "block w-full resize-none border-0 bg-transparent py-1.5 text-gray-900 placeholder:text-gray-400 focus:ring-0 sm:leading-6", placeholder: "Add your comment..." %>
     </div>
-    <%= form.submit 'Post', class: "px-4 py-3 ml-3 font-medium bg-gray-300 text-neutal-900 rounded flex items-center cursor-pointer hover:bg-gray-400 focus:ring-4 ring-0 focus:ring-gray-100" %>
+    <% button_class = "ml-3 cursor-pointer rounded bg-gray-300 px-4 py-3 font-medium hover:bg-gray-400 focus:ring-4 focus:ring-gray-100" %>
+    <%= form.submit "Post", hidden: !position_available, disabled: !position_available,
+          data: { spotify_target: "post" }, class: button_class %>
+    <%= form.button "Post at 00:00:00", name: "comment[timestamp]", value: "0",
+          hidden: position_available, disabled: position_available, data: { spotify_target: "fallback" }, class: button_class %>
   <% end %>
 </div>

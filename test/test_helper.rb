@@ -9,5 +9,15 @@ class ActiveSupport::TestCase
   # Setup all fixtures in test/fixtures/*.yml for all tests in alphabetical order.
   fixtures :all
 
-  # Add more helper methods to be used by all tests here...
+  def stub_spotify_api(**methods)
+    originals = methods.keys.to_h { |name| [name, SpotifyApi.method(name)] }
+    methods.each { |name, implementation| SpotifyApi.define_singleton_method(name, &implementation) }
+    yield
+  ensure
+    originals&.each { |name, implementation| SpotifyApi.define_singleton_method(name, implementation) }
+  end
+end
+
+class ActionDispatch::IntegrationTest
+  include Devise::Test::IntegrationHelpers
 end

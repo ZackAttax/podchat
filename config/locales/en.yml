@@ -31,3 +31,5 @@
 
 en:
   hello: "Hello world"
+  discussion:
+    deleted_listener: "Deleted listener"

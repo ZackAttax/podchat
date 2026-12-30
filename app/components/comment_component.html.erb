@@ -1,15 +1,16 @@
-<li id=<%= @comment.list_id %> class="relative flex m-4 gap-x-4">
+<li id="<%= @comment.list_id %>" class="relative flex m-4 gap-x-4"
+    data-comment-id="<%= @comment.id %>" data-comment-timestamp="<%= @comment.timestamp %>">
   <div class="absolute left-0 top-0 flex w-6 justify-center -bottom-6">
     <div class="w-px bg-gray-200"></div>
   </div>
   <img src="https://images.unsplash.com/photo-1550525811-e5869dd03032?ixlib=rb-1.2.1&ixid=eyJhcHBfaWQiOjEyMDd9&auto=format&fit=facearea&facepad=2&w=256&h=256&q=80" alt="" class="relative mt-3 h-6 w-6 flex-none rounded-full bg-gray-50">
   <div class="flex-auto rounded-md p-3 ring-1 ring-inset ring-gray-200">
     <div class="flex justify-between gap-x-4">
-      <div class="py-0.5 text-xs leading-5 text-gray-500"><span class="font-medium text-gray-900"><%= @comment.user.email %></span> commented</div>
-      <time datetime="2023-01-23T15:56" class="flex-none py-0.5 text-xs leading-5 text-gray-500"><%= @comment.human_readable_timestamp %></time>
+      <div class="py-0.5 text-xs leading-5 text-gray-500"><span id="<%= dom_id(@comment, :author) %>" data-discussion-author<%= " data-deleted-author" unless @comment.user %> class="font-medium text-gray-900"><%= @comment.user&.public_username || t("discussion.deleted_listener") %></span> commented</div>
+      <span class="flex-none py-0.5 text-xs leading-5 text-gray-500"><%= @comment.human_readable_timestamp || "Timestamp unavailable" %></span>
     </div>
     <p class="text-sm leading-6 text-gray-500"><%= @comment.content %></p></p>
-      <%= link_to reply_or_replies, comments_replies_index_path(@comment), format: :turbo, id: "comment-#{@comment.id}-link-to-replies", data: { turbo_stream: "comment-#{ @comment.id }-replies" }, class: "text-xs text-indigo-600 hover:text-indigo-900" %>
+      <%= helpers.reply_count_link(@comment, reply_count) %>
       <div id=<%= @comment.replies_list_id %> >
       </div>
   </div>

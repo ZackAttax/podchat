@@ -1,12 +1,12 @@
-# frozen_string_literal: true
-
 require "test_helper"
 
 class PodcastComponentTest < ViewComponent::TestCase
-  def test_component_renders_something_useful
-    # assert_equal(
-    #   %(<span>Hello, components!</span>),
-    #   render_inline(PodcastComponent.new(message: "Hello, components!")).css("span").to_html
-    # )
+  test "renders podcast details" do
+    podcast = Struct.new(:id, :name, :images, :description, :external_urls).new(
+      "abc", "Sample show", [{ "url" => "/cover.jpg" }], "Description", {}
+    )
+    render_inline PodcastComponent.new(podcast: podcast)
+    assert_text podcast.name
+    assert_link "View", href: "/podcasts/show/abc"
   end
 end

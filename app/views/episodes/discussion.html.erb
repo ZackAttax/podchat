@@ -1,0 +1,10 @@
+<div data-discussion-snapshot="<%= @episode_id %>">
+  <ul data-discussion-comments>
+    <%= render CommentComponent.with_collection(@comments, reply_counts: @reply_counts) %>
+  </ul>
+  <% @expanded_replies.each do |comment_id, replies| %>
+    <ul data-replies-for="<%= comment_id %>">
+      <%= render ReplyComponent.with_collection(replies) %>
+    </ul>
+  <% end %>
+</div>

@@ -2,16 +2,19 @@ class Users::OmniauthCallbacksController < Devise::OmniauthCallbacksController
   skip_before_action :verify_authenticity_token, only: :spotify
 
   def spotify
-    @user = User.from_omniauth(request.env["omniauth.auth"])
+    if auth.dig(:info, :email).blank?
+      redirect_to new_user_session_path, alert: "Spotify did not provide an email. Please sign in with email."
+      return
+    end
+
+    @user = User.from_omniauth(auth)
 
     if @user.persisted?
       session[:user_id] = @user.id
       sign_in_and_redirect @user, event: :authentication
       set_flash_message(:notice, :success, kind: "Spotify") if is_navigational_format?
     else
-      session["devise.spotify"] = request.env["omniauth.auth"].except(:extra)
-      set_flash_message(:alert, :success, kind: "Spotify")
-      redirect_to new_user_registration_url
+      redirect_to new_user_registration_url, alert: "Spotify sign-in failed. Please register with email."
     end
   end
 
