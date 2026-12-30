@@ -116,7 +116,6 @@ GEM
       warden (~> 1.2.3)
     dockerfile-rails (1.7.10)
       rails (>= 3.0.0)
-    domain_name (0.7.20261223)
     dotenv (2.8.1)
     dotenv-rails (2.8.1)
       dotenv (= 2.8.1)
@@ -134,8 +133,6 @@ GEM
       activesupport (>= 6.1)
     hashie (6.1.0)
       logger
-    http-cookie (1.1.6)
-      domain_name (~> 0.5)
     i18n (1.15.2)
       concurrent-ruby (~> 1.0)
     importmap-rails (2.2.3)
@@ -173,10 +170,6 @@ GEM
     marcel (1.2.1)
     matrix (0.4.3)
     method_source (1.1.0)
-    mime-types (3.7.1)
-      logger
-      mime-types-data (~> 3.2025, >= 3.2025.0507)
-    mime-types-data (3.2026.1222)
     mini_mime (1.1.5)
     minitest (6.1.0)
       drb (~> 2.0)
@@ -196,7 +189,6 @@ GEM
       timeout
     net-smtp (0.5.2)
       net-protocol
-    netrc (0.11.0)
     nio4r (2.8.1)
     nokogiri (1.20.0-aarch64-linux-gnu)
       racc (~> 1.4)
@@ -301,14 +293,6 @@ GEM
     responders (3.2.1)
       actionpack (>= 7.0)
       railties (>= 7.0)
-    rest-client (2.0.2)
-      http-cookie (>= 1.0.2, < 2.0)
-      mime-types (>= 1.16, < 4.0)
-      netrc (~> 0.8)
-    rspotify (2.12.4)
-      addressable (~> 2.8.0)
-      omniauth-oauth2 (>= 1.6)
-      rest-client (~> 2.0.2)
     ruby_http_client (3.6.0)
     rubyzip (3.10.1)
     securerandom (0.4.1)
@@ -392,7 +376,6 @@ DEPENDENCIES
   puma (~> 6.0)
   rails (~> 8.1.0)
   redis (~> 4.0)
-  rspotify (~> 2.12)
   selenium-webdriver
   sendgrid-ruby
   sprockets-rails

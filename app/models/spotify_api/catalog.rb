@@ -4,7 +4,11 @@ require "timeout"
 
 class SpotifyApi
   class Catalog
-    class Unavailable < StandardError; end
+    class Unavailable < StandardError
+      def initialize(reason = "unexpected response")
+        super
+      end
+    end
     class NotFound < StandardError; end
     class TimedOut < Unavailable; end
 
@@ -24,6 +28,7 @@ class SpotifyApi
     BASE_URL = "https://api.spotify.com/v1/"
     IO_TIMEOUT = 3
     REQUEST_DEADLINE = 8
+    TOKEN_REFRESH_MARGIN = 60
     Token = Data.define(:value, :expires_at)
     private_constant :Token
 
@@ -73,17 +78,17 @@ class SpotifyApi
 
         json(response)
       end
-    rescue Timeout::Error
-      raise TimedOut, cause: nil
-    rescue SocketError, SystemCallError, IOError, OpenSSL::SSL::SSLError, Net::ProtocolError
-      raise Unavailable, cause: nil
+    rescue Timeout::Error => error
+      raise TimedOut, error.class.name, cause: nil
+    rescue SocketError, SystemCallError, IOError, OpenSSL::SSL::SSLError, Net::ProtocolError => error
+      raise Unavailable, error.class.name, cause: nil
     end
 
     def access_token
       @token_lock.synchronize do
-        now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        now = monotonic_now
         return @token if @token && @token.expires_at > now
-        raise Unavailable if @client_id.blank? || @client_secret.blank?
+        raise Unavailable, "credentials missing" if @client_id.blank? || @client_secret.blank?
 
         uri = URI(ACCOUNT_URL)
         token_request = Net::HTTP::Post.new(uri)
@@ -94,8 +99,12 @@ class SpotifyApi
         expires_in = payload["expires_in"]
         raise Unavailable unless value.is_a?(String) && value.present? && expires_in.is_a?(Integer) && expires_in.positive?
 
-        @token = Token.new(value: value, expires_at: now + expires_in)
+        @token = Token.new(value: value, expires_at: now + expires_in - [TOKEN_REFRESH_MARGIN, expires_in / 2].min)
       end
+    end
+
+    def monotonic_now
+      Process.clock_gettime(Process::CLOCK_MONOTONIC)
     end
 
     def request(uri, message)
@@ -111,14 +120,14 @@ class SpotifyApi
         retry_after = nil unless retry_after&.positive?
         raise RateLimited.new(retry_after)
       end
-      raise Unavailable unless response.is_a?(Net::HTTPSuccess)
+      raise Unavailable, "HTTP #{response.code}" unless response.is_a?(Net::HTTPSuccess)
 
       data = JSON.parse(response.body)
       raise Unavailable unless data.is_a?(Hash)
 
       data
     rescue JSON::ParserError, TypeError
-      raise Unavailable, cause: nil
+      raise Unavailable, "invalid JSON", cause: nil
     end
 
     def items(page)

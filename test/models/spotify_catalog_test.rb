@@ -4,12 +4,19 @@ class SpotifyCatalogTest < ActiveSupport::TestCase
   Catalog = SpotifyApi::Catalog
 
   class StubCatalog < Catalog
+    attr_accessor :now
+
     def initialize(&transport)
       super(client_id: "test-client", client_secret: "test-secret")
       @transport = transport
+      @now = 0
     end
 
     private
+
+    def monotonic_now
+      now
+    end
 
     def request(uri, message)
       @transport.call(uri, message)
@@ -48,32 +55,54 @@ class SpotifyCatalogTest < ActiveSupport::TestCase
     end
     search = Thread.new { catalog.search_shows("science & tech", offset: 10, limit: 10) }
     episode = Thread.new { catalog.find_episode("episode") }
-    paths = 3.times.map { started.pop(timeout: 5) }
-    assert_equal %w[/v1/episodes/episode /v1/search /v1/shows/failed], paths.compact.map(&:path).sort
+    show_lookup = Thread.new { catalog.find_show("show") }
+    episodes = Thread.new { catalog.show_episodes("show", offset: 0, limit: 20) }
+    paths = 5.times.map { started.pop(timeout: 5) }
+    assert_equal %w[/v1/episodes/episode /v1/search /v1/shows/failed /v1/shows/show /v1/shows/show/episodes],
+                 paths.compact.map(&:path).sort
     search_uri = paths.find { |uri| uri.path == "/v1/search" }
     assert_equal({ "q" => "science & tech", "type" => "show", "offset" => "10", "limit" => "10", "market" => "US" },
                  URI.decode_www_form(search_uri.query).to_h)
-    3.times { release << true }
+    5.times { release << true }
 
     assert_instance_of Catalog::TimedOut, failed.value
+    assert_equal "Net::ReadTimeout", failed.value.message
     assert_instance_of Catalog::SearchResults, search.value
     assert_instance_of Catalog::Show, search.value.items.first
     assert_equal 18, search.value.total
     assert_instance_of Catalog::Episode, episode.value
     assert_equal "Example Show", episode.value.show.name
+    assert_instance_of Catalog::Show, show_lookup.value
+    assert_equal 7, show_lookup.value.total_episodes
+    assert_equal [Catalog::Episode], episodes.value.map(&:class)
+    assert_equal ["episode"], episodes.value.map(&:id)
 
     release << true
-    recovered = catalog.find_show("show")
-    assert_instance_of Catalog::Show, recovered
-    assert_equal 7, recovered.total_episodes
-
-    release << true
-    assert_equal ["episode"], catalog.show_episodes("show", offset: 0, limit: 20).map(&:id)
+    assert_instance_of Catalog::Show, catalog.find_show("show")
     assert_equal({ "grant_type" => "client_credentials" }, token_requests.pop(timeout: 0))
     assert_predicate token_requests, :empty?
   ensure
-    3.times { release << true }
-    [failed, search, episode].compact.each(&:join)
+    5.times { release << true }
+    [failed, search, episode, show_lookup, episodes].compact.each(&:join)
+  end
+
+  test "a bearer token is replaced shortly before Spotify expires it" do
+    tokens = %w[first second]
+    authorizations = []
+    catalog = StubCatalog.new do |_uri, request|
+      next response(Net::HTTPOK, access_token: tokens.shift, expires_in: 3600) if request.is_a?(Net::HTTP::Post)
+
+      authorizations << request["Authorization"]
+      response(Net::HTTPOK, id: "show", name: "Example Show", total_episodes: 1)
+    end
+
+    catalog.find_show("show")
+    catalog.now = 3539
+    catalog.find_show("show")
+    catalog.now = 3541
+    catalog.find_show("show")
+
+    assert_equal ["Bearer first", "Bearer first", "Bearer second"], authorizations
   end
 
   test "a rejected bearer token is reacquired for the next lookup" do

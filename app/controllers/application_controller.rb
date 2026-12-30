@@ -24,7 +24,8 @@ class ApplicationController < ActionController::Base
     query.presence if query.is_a?(String)
   end
 
-  def spotify_unavailable
+  def spotify_unavailable(error)
+    logger.warn("Spotify catalog unavailable: #{error.message}")
     render_catalog_error("Spotify is temporarily unavailable. Please try again in a moment.", status: :service_unavailable)
   end
 
@@ -32,7 +33,8 @@ class ApplicationController < ActionController::Base
     render_catalog_error("This podcast or episode is unavailable on Spotify.", status: :not_found)
   end
 
-  def spotify_timed_out
+  def spotify_timed_out(error)
+    logger.warn("Spotify catalog timed out: #{error.message}")
     render_catalog_error("Spotify took too long to respond. Please try again in a moment.", status: :gateway_timeout)
   end
 
