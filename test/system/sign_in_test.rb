@@ -3,9 +3,9 @@ require "application_system_test_case"
 class SignInTest < ApplicationSystemTestCase
   test "a signed-out visitor can reach the sign-in form from the landing page" do
     # Use a fresh browser because Chrome 158+ rejects Capybara 3.40's storage reset.
-    session = Capybara::Session.new(Capybara.current_driver, Capybara.app)
+    @browser_session = Capybara::Session.new(Capybara.current_driver, Capybara.app)
 
-    using_session(session) do
+    using_session(@browser_session) do
       visit root_path
       click_link "Sign in", exact: true
 
@@ -16,7 +16,14 @@ class SignInTest < ApplicationSystemTestCase
         assert_button "Log In"
       end
     end
+  end
+
+  def before_teardown
+    return super unless @browser_session
+
+    # Rails captures failure screenshots in this hook.
+    using_session(@browser_session) { super }
   ensure
-    session&.driver&.quit
+    @browser_session&.driver&.quit
   end
 end

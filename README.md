@@ -24,19 +24,37 @@ Open http://127.0.0.1:3000/ and follow Sign in. bin/dev installs Foreman if need
 
 ## Reproduce CI locally
 
-Install the locked bundle with Ruby 3.4.13 and Bundler 2.7.0 as above, and install Google Chrome for the headless system tests. Selenium can download a matching ChromeDriver when needed. Run the checks from a checkout with integration credentials unset. Rails uses test adapters for Action Cable and email.
+Install the locked bundle with Ruby 3.4.13 and Bundler 2.7.0 as above, and install Google Chrome for the headless system tests. Selenium can download a matching ChromeDriver when needed. Use a fresh checkout without `.env`, `.env.test`, or `.env.test.local` files and leave integration credentials unset. Rails uses test adapters for Action Cable and email.
 
-Start a disposable local PostgreSQL cluster and connect as its local superuser. Rails uses this role to load fixtures with foreign keys. Set `PGHOST` to the cluster's Unix socket directory and `PGPORT` if it uses a custom port. Confirm the connection below points to that cluster before preparing `pod_chat_test`.
+Start a disposable local PostgreSQL cluster and connect as its local superuser. Rails uses this role to load fixtures with foreign keys. Set `PGHOST` to the cluster's absolute Unix socket directory and `PGPORT` if it uses a custom port. The check below verifies that Rails resolves `pod_chat_test` through that socket before preparing the schema.
 
 ```sh
-unset DATABASE_URL TEST_DATABASE_URL PGHOSTADDR
-export RAILS_ENV=test CI=true
-psql --dbname=postgres --command='\conninfo'
-bin/rails db:prepare
-bin/rails tailwindcss:build
-PARALLEL_WORKERS=1 bin/rails test
-bin/rails zeitwerk:check
-bin/rails test:system
+(
+  set -e
+  unset DATABASE_URL PRIMARY_DATABASE_URL PGHOSTADDR PGSERVICE
+  export RAILS_ENV=test CI=true
+
+  bin/rails runner - <<'RUBY'
+socket = ENV.fetch("PGHOST", "")
+abort "Set PGHOST to the disposable cluster's Unix socket directory" unless
+  socket.start_with?("/") && File.directory?(socket) && !socket.include?(",")
+
+config = ActiveRecord::Base.configurations.configs_for(env_name: "test", name: "primary")
+overrides = ENV.values_at("DATABASE_URL", "PRIMARY_DATABASE_URL", "PGHOSTADDR", "PGSERVICE")
+connection = config&.configuration_hash
+abort "Rails must target pod_chat_test through PGHOST" unless
+  config&.database == "pod_chat_test" && connection[:adapter] == "postgresql" &&
+    connection.values_at(:host, :hostaddr, :port, :service).all?(&:nil?) &&
+    overrides.all?(&:nil?)
+RUBY
+
+  psql --dbname=postgres --command='\conninfo'
+  bin/rails db:prepare
+  bin/rails tailwindcss:build
+  PARALLEL_WORKERS=1 bin/rails test
+  bin/rails zeitwerk:check
+  bin/rails test:system
+)
 ```
 
 To run just the browser smoke test after preparing the database and building CSS, use `bin/rails test test/system/sign_in_test.rb`.
