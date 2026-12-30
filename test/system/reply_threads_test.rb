@@ -1,19 +1,22 @@
-require "application_system_test_case"
+require_relative "discussion_browser_test_case"
 
-class ReplyThreadsTest < ApplicationSystemTestCase
-  include Devise::Test::IntegrationHelpers
-
-  driven_by :selenium, using: :headless_chrome
+class ReplyThreadsTest < DiscussionBrowserTestCase
 
   test "two open reply forms keep separate drafts through failure and repeated submission" do
     first, second = comments(:one, :two)
     episode_id = first.episode
+    show = Struct.new(:id, :name).new("show", "Example Show")
+    episode = Struct.new(:id, :name, :uri, :external_urls, :show)
+                    .new(episode_id, "Example Episode", "spotify:episode:#{episode_id}",
+                         { "spotify" => "https://open.spotify.com/episode/#{episode_id}" }, show)
+    spotify = Object.new
+    spotify.define_singleton_method(:find_episode) { |_id| episode }
 
     with_stubbed_episode(episode_id) do
-      open_episode(:observer, users(:two), episode_id)
-      open_episode(:poster, users(:one), episode_id)
+      observer = open_discussion(users(:two), episode_id)
+      poster = open_discussion(users(:one), episode_id)
 
-      using_session(:poster) do
+      using_session(poster) do
         [first, second].each do |comment|
           find("#comment-#{comment.id}-link-to-replies").click
           assert_selector "#{reply_form(comment)} form"
@@ -31,7 +34,7 @@ class ReplyThreadsTest < ApplicationSystemTestCase
           assert_field "Add your reply", with: "Draft to keep"
           assert_no_selector "[role='alert']"
         end
-        using_session(:observer) do
+        using_session(observer) do
           assert_selector "#comment-#{second.id}-link-to-replies", text: "1 Reply"
         end
 
@@ -47,7 +50,7 @@ class ReplyThreadsTest < ApplicationSystemTestCase
           assert_no_selector "##{first.replies_list_id}-list > li", text: content
           assert_distinct_form_ids(first, second)
 
-          using_session(:observer) do
+          using_session(observer) do
             assert_selector "#comment-#{second.id}-link-to-replies", text: "#{index + 2} Replies"
             assert_selector "#comment-#{first.id}-link-to-replies", text: "1 Reply"
           end
@@ -62,9 +65,9 @@ class ReplyThreadsTest < ApplicationSystemTestCase
     count_id = "comment-#{comment.id}-link-to-replies"
 
     with_stubbed_episode(comment.episode) do
-      open_episode(:observer, listener, comment.episode)
+      observer = open_discussion(listener, comment.episode)
 
-      using_session(:observer) do
+      using_session(observer) do
         assert_selector "##{count_id}", exact_text: "1 Reply"
         page.execute_script(<<~JS, count_id)
           const targetId = arguments[0]
@@ -91,13 +94,6 @@ class ReplyThreadsTest < ApplicationSystemTestCase
     end
   end
 
-  def after_teardown
-    # Close the owned Chrome drivers before Capybara resets storage for every origin.
-    @browser_drivers&.each(&:quit)
-  ensure
-    super
-  end
-
   private
 
   def with_stubbed_episode(episode_id, &block)
@@ -111,18 +107,6 @@ class ReplyThreadsTest < ApplicationSystemTestCase
     stub_const(SpotifyApi, :CATALOG, spotify, &block)
   end
 
-  def open_episode(session, user, episode_id)
-    using_session(session) do
-      driver = page.driver
-      (@browser_drivers ||= []) << driver
-      driver.browser.execute_cdp("Network.enable")
-      driver.browser.execute_cdp("Network.setBlockedURLs", urls: ["https://*"])
-
-      sign_in user
-      visit episode_path(episode_id)
-      assert_turbo_cable_stream_source connected: true
-    end
-  end
 
   def reply_form(comment)
     "##{ActionView::RecordIdentifier.dom_id(comment, :reply_form)}"
