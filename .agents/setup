@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+started=$SECONDS
+step() { printf '\n== %s (%ss elapsed) ==\n' "$1" "$((SECONDS - started))"; }
+
+step "System dependencies"
+packages=(build-essential ca-certificates curl libffi-dev libgmp-dev libpq-dev
+  libreadline-dev libssl-dev libyaml-dev postgresql redis-server unzip zlib1g-dev)
+missing=()
+for package in "${packages[@]}"; do
+  if [[ "$(dpkg-query -W -f='${Status}' "$package" 2>/dev/null || true)" != "install ok installed" ]]; then
+    missing+=("$package")
+  fi
+done
+if ((${#missing[@]})); then
+  sudo apt-get update -qq
+  sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing[@]}"
+fi
+
+step "Pinned Ruby and Bundler"
+ruby_version="$(tr -d '[:space:]' < .ruby-version)"
+ruby_version="${ruby_version#ruby-}"
+ruby_root="/opt/hostedtoolcache/Ruby/$ruby_version"
+if [[ ! -x "$ruby_root/x64/bin/ruby" ]]; then
+  if [[ "$(uname -m)" != x86_64 ]]; then
+    echo "The Ruby toolcache archive requires an x86_64 Linux orb." >&2
+    exit 1
+  fi
+  archive="$HOME/.cache/podchat/ruby-$ruby_version.tar.gz"
+  mkdir -p "$(dirname "$archive")"
+  curl --compressed -fsSL --retry 3 \
+    "https://github.com/ruby/ruby-builder/releases/download/toolcache/ruby-$ruby_version-ubuntu-22.04.tar.gz" \
+    -o "$archive"
+  sudo install -d -o "$(id -u)" -g "$(id -g)" "$ruby_root"
+  tar -xzf "$archive" -C "$ruby_root"
+  rm "$archive"
+fi
+export PATH="$ruby_root/x64/bin:$PATH"
+# Amp preserves PATH additions when it publishes a shared project snapshot.
+path_line="export PATH=\"$ruby_root/x64/bin:\$PATH\""
+grep -Fqx "$path_line" "$HOME/.bash_profile" 2>/dev/null || printf '\n%s\n' "$path_line" >> "$HOME/.bash_profile"
+ruby --version
+bundler_version="$(awk '/^BUNDLED WITH$/{getline; print $1}' Gemfile.lock)"
+if ! gem list --installed --exact bundler --version "$bundler_version" >/dev/null; then
+  gem install bundler --version "$bundler_version" --no-document
+fi
+if ! gem list --installed --exact foreman >/dev/null; then
+  gem install foreman --no-document
+fi
+
+step "Locked gems"
+export BUNDLE_FROZEN=true
+bundle "_${bundler_version}_" check || bundle "_${bundler_version}_" install --jobs 2 --retry 3
+
+step "Browser test dependencies"
+# Reuse the orb's Chrome instead of downloading a second browser via Selenium.
+chrome="$(find "$HOME/.agent-browser/browsers" -maxdepth 2 -type f -name chrome | sort -V | tail -1)"
+chrome_version="$("$chrome" --version | awk '{print $NF}')"
+driver_root="$HOME/.local/share/podchat/chromedriver/$chrome_version"
+if [[ ! -x "$driver_root/chromedriver-linux64/chromedriver" ]]; then
+  mkdir -p "$driver_root"
+  curl --compressed -fsSL --retry 3 \
+    "https://storage.googleapis.com/chrome-for-testing-public/$chrome_version/linux64/chromedriver-linux64.zip" \
+    -o "$driver_root/driver.zip"
+  unzip -qo "$driver_root/driver.zip" -d "$driver_root"
+  rm "$driver_root/driver.zip"
+fi
+sudo ln -sfn "$chrome" /usr/local/bin/google-chrome
+sudo ln -sfn "$driver_root/chromedriver-linux64/chromedriver" /usr/local/bin/chromedriver
+
+step "Disposable local databases"
+# These settings apply only to this orb's local PostgreSQL cluster.
+pg_version="$(find /etc/postgresql -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -V | tail -1)"
+sudo tee "/etc/postgresql/$pg_version/main/conf.d/podchat-orb.conf" >/dev/null <<'POSTGRES'
+fsync = off
+synchronous_commit = off
+full_page_writes = off
+listen_addresses = 'localhost'
+POSTGRES
+sudo systemctl enable --now postgresql redis-server
+sudo pg_ctlcluster "$pg_version" main reload
+if ! sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = '$(id -un)'" | grep -qx 1; then
+  sudo -u postgres createuser --superuser "$(id -un)"
+fi
+
+# Ignore connected services and local dotenv files during snapshot preparation.
+offline_rails() {
+  local environment="$1"
+  shift
+  env -u DATABASE_URL -u SPOTIFY_ID -u SPOTIFY_SECRET -u RAILS_MASTER_KEY \
+    -u PGPASSWORD -u PGSERVICE -u PGSERVICEFILE \
+    PGHOST=/var/run/postgresql PGPORT=5432 PGUSER="$(id -un)" \
+    RAILS_ENV="$environment" bundle "_${bundler_version}_" exec ruby -e '
+      require "rails"
+      require "dotenv/rails"
+      Dotenv::Railtie.instance.define_singleton_method(:dotenv_files) { [] }
+      load "bin/rails"
+    ' -- "$@"
+}
+offline_rails development db:prepare
+offline_rails test db:prepare
+
+step "Development assets"
+offline_rails development tailwindcss:build
+
+step "Orb setup ready"

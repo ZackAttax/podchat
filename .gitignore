@@ -36,3 +36,6 @@
 dump.rdb
 
 .env
+
+# Generated links belong to the current orb, not the repository.
+/.amp/portals/
