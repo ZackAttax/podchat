@@ -9,9 +9,11 @@ class Reply < ApplicationRecord
 
   def append_new_reply
     count = comment.replies.count
-    broadcast_update_to(
+    broadcast_action_to(
       comment.episode,
+      action: :update_reply_count,
       target: "comment-#{comment_id}-link-to-replies",
+      attributes: { "data-reply-count" => count },
       html: "#{count} Reply".pluralize(count)
     )
     broadcast_append_to(

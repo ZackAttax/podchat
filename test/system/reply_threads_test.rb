@@ -8,14 +8,8 @@ class ReplyThreadsTest < ApplicationSystemTestCase
   test "two open reply forms keep separate drafts through failure and repeated submission" do
     first, second = comments(:one, :two)
     episode_id = first.episode
-    show = Struct.new(:id, :name).new("show", "Example Show")
-    episode = Struct.new(:id, :name, :uri, :external_urls, :show)
-                    .new(episode_id, "Example Episode", "spotify:episode:#{episode_id}",
-                         { "spotify" => "https://open.spotify.com/episode/#{episode_id}" }, show)
-    spotify = Object.new
-    spotify.define_singleton_method(:find_episode) { |_id| episode }
 
-    stub_const(Object, :SpotifyApi, spotify) do
+    with_stubbed_episode(episode_id) do
       open_episode(:observer, users(:two), episode_id)
       open_episode(:poster, users(:one), episode_id)
 
@@ -62,6 +56,41 @@ class ReplyThreadsTest < ApplicationSystemTestCase
     end
   end
 
+  test "a delayed reply count broadcast cannot lower the displayed count" do
+    comment = comments(:one)
+    listener = users(:two)
+    count_id = "comment-#{comment.id}-link-to-replies"
+
+    with_stubbed_episode(comment.episode) do
+      open_episode(:observer, listener, comment.episode)
+
+      using_session(:observer) do
+        assert_selector "##{count_id}", exact_text: "1 Reply"
+        page.execute_script(<<~JS, count_id)
+          const targetId = arguments[0]
+          document.addEventListener("turbo:before-stream-render", function delayCount(event) {
+            if (event.target.target !== targetId) return
+
+            event.preventDefault()
+            window.delayedReplyCount = event.target.outerHTML
+            document.removeEventListener("turbo:before-stream-render", delayCount)
+          })
+        JS
+
+        comment.replies.create!(user: listener, content: "Earlier reply")
+        comment.replies.create!(user: listener, content: "Later reply")
+
+        assert_selector "##{count_id}", exact_text: "3 Replies"
+        delayed_count = page.evaluate_script("window.delayedReplyCount")
+        assert_includes delayed_count, "2 Replies"
+
+        page.execute_script("Turbo.renderStreamMessage(arguments[0])", delayed_count)
+        assert_no_selector "turbo-stream[target='#{count_id}']", visible: :all
+        assert_selector "##{count_id}", exact_text: "3 Replies"
+      end
+    end
+  end
+
   def after_teardown
     # Close the owned Chrome drivers before Capybara resets storage for every origin.
     @browser_drivers&.each(&:quit)
@@ -70,6 +99,17 @@ class ReplyThreadsTest < ApplicationSystemTestCase
   end
 
   private
+
+  def with_stubbed_episode(episode_id, &block)
+    show = Struct.new(:id, :name).new("show", "Example Show")
+    episode = Struct.new(:id, :name, :uri, :external_urls, :show)
+                    .new(episode_id, "Example Episode", "spotify:episode:#{episode_id}",
+                         { "spotify" => "https://open.spotify.com/episode/#{episode_id}" }, show)
+    spotify = Object.new
+    spotify.define_singleton_method(:find_episode) { |_id| episode }
+
+    stub_const(Object, :SpotifyApi, spotify, &block)
+  end
 
   def open_episode(session, user, episode_id)
     using_session(session) do

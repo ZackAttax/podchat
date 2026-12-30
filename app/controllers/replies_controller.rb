@@ -31,7 +31,7 @@ class RepliesController < ApplicationController
         end
       end
       format.turbo_stream do
-        target = helpers.dom_id(@current_comment, :reply_form)
+        target = helpers.reply_form_dom_id(@current_comment)
         render turbo_stream: turbo_stream.replace(target, partial: "replies/form",
                                                    locals: { reply: saved ? Reply.new : @reply, comment: @current_comment }),
                status: saved ? :ok : :unprocessable_content

@@ -110,8 +110,9 @@ class RepliesControllerTest < ActionDispatch::IntegrationTest
     end
     assert_select "turbo-stream", count: 1
     assert_equal [
-      ["update", "comment-#{comment.id}-link-to-replies", "2 Replies"],
+      ["update_reply_count", "comment-#{comment.id}-link-to-replies", "2 Replies"],
       ["append", "#{comment.replies_list_id}-list", "One live reply"]
     ], broadcasts.map { |stream| [stream["action"], stream["target"], stream.css("p").first&.text || stream.text.strip] }
+    assert_equal "2", broadcasts.first["data-reply-count"]
   end
 end
