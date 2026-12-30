@@ -10,18 +10,22 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_193015) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_195800) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
   create_table "comments", force: :cascade do |t|
-    t.text "content"
+    t.text "content", null: false
     t.bigint "user_id", null: false
     t.string "episode"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.integer "timestamp", default: 0
+    t.integer "timestamp", null: false
+    t.jsonb "legacy_values", default: {}, null: false
     t.index ["user_id"], name: "index_comments_on_user_id"
+    t.check_constraint "\"timestamp\" >= 0", name: "comments_nonnegative_timestamp"
+    t.check_constraint "content IS NOT NULL AND content ~ '[^[:space:]\u0085   - \u2028\u2029  　]'::text AND char_length(content) <= 5000", name: "comments_valid_content"
+    t.check_constraint "episode IS NOT NULL AND (episode::text COLLATE \"C\") ~ '^[0-9A-Za-z]{22}$'::text OR episode IS NULL AND legacy_values ? 'episode'::text", name: "comments_valid_episode"
   end
 
   create_table "replies", force: :cascade do |t|

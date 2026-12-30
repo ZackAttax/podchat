@@ -1,13 +1,25 @@
 # frozen_string_literal: true
 class Comment < ApplicationRecord
+  MAX_CONTENT_LENGTH = 5_000
+  EPISODE_ID = /\A[0-9A-Za-z]{22}\z/
+  TIMESTAMP_RANGE = 0..2_147_483_647
+
   before_create :check_currently_playing
   after_create_commit :append_new_comment
   scope :by_episode_in_order_by_timestamp, ->(episode) { where(episode: episode).order(timestamp: :asc) }
   belongs_to :user
   has_many :replies
 
+  validates :content, presence: true, length: { maximum: MAX_CONTENT_LENGTH }
+  validates :episode, format: { with: EPISODE_ID, message: "must be a 22-character Spotify episode ID" }
+  validates :timestamp, numericality: {
+    only_integer: true, in: TIMESTAMP_RANGE, message: "must be a whole number from 0 to #{TIMESTAMP_RANGE.end} milliseconds"
+  }
+
   def human_readable_timestamp
-    seconds = self.timestamp / 1000
+    return unless TIMESTAMP_RANGE.cover?(timestamp) && !legacy_values&.key?("timestamp")
+
+    seconds = timestamp / 1000
     hours = seconds / 3600
     minutes = (seconds % 3600) / 60
     remaining_seconds = seconds % 60
@@ -26,13 +38,13 @@ class Comment < ApplicationRecord
   private
 
   def check_currently_playing
-    # Fetch currently playing episode and timestamp if the user has an access token
-  episode_and_timestamp = user.get_currently_playing_episode_and_timestamp if user.access_token.present?
+    return if user.access_token.blank?
 
-  # Update timestamp if the episode ID matches the currently playing episode
-  if episode_and_timestamp.present? && episode_and_timestamp[:id] == episode
-    self.timestamp = episode_and_timestamp[:timestamp]
-  end
+    playback = user.get_currently_playing_episode_and_timestamp
+    position = playback&.fetch(:timestamp, nil)
+    if playback&.fetch(:id, nil) == episode && position.is_a?(Integer) && TIMESTAMP_RANGE.cover?(position)
+      self.timestamp = position
+    end
   end
 
   def find_closest_comment_dom_id
