@@ -1,5 +1,5 @@
 <%# locals: (comment:, reply:, turbo: true) %>
-<% target_id = dom_id(comment, :reply_form) %>
+<% target_id = reply_form_dom_id(comment) %>
 <div id="<%= target_id %>" class="mt-6 flex gap-x-3">
   <img src="https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?ixlib=rb-1.2.1&ixid=eyJhcHBfaWQiOjEyMDd9&auto=format&fit=facearea&facepad=2&w=256&h=256&q=80" alt="" class="h-6 w-6 flex-none rounded-full bg-gray-50">
   <%= form_with model: reply, id: dom_id(comment, :new_reply), namespace: target_id,

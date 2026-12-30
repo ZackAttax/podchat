@@ -201,7 +201,7 @@ class DiscussionRecoveryTest < DiscussionBrowserTestCase
     spotify.define_singleton_method(:find_episode) do |id|
       episode.new(id, "Example episode", "spotify:episode:#{id}", { "spotify" => "https://open.spotify.com/episode/#{id}" }, show)
     end
-    stub_const(Object, :SpotifyApi, spotify) { yield }
+    stub_const(SpotifyApi, :CATALOG, spotify) { yield }
   end
 
   def open_episode(user)
@@ -269,8 +269,8 @@ class DiscussionRecoveryTest < DiscussionBrowserTestCase
   end
 
   def post_comment(text, position)
+    execute_script("window.playAt(arguments[0])", position)
     fill_in "Add your comment", with: text
-    execute_script("document.querySelector('#comment_timestamp').value = arguments[0]", position)
     within("#comment-form") { click_button "Post" }
     assert_selector "#comment-list > li", text: text
     assert_field "Add your comment", with: ""

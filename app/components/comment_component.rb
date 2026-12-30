@@ -6,7 +6,5 @@ class CommentComponent < ViewComponent::Base
     @reply_count = reply_counts ? reply_counts.fetch(comment.id, 0) : comment.replies.size
   end
 
-  def reply_or_replies
-    pluralize(@reply_count, "Reply")
-  end
+  attr_reader :reply_count
 end

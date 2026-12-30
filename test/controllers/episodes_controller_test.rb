@@ -20,7 +20,7 @@ class EpisodesControllerTest < ActionDispatch::IntegrationTest
     collapsed.replies.create!(user: users(:one), content: "Collapsed reply")
     outside.replies.create!(user: users(:one), content: "Unrelated reply")
 
-    stub_const(Object, :SpotifyApi, Object.new) do
+    stub_const(SpotifyApi, :CATALOG, Object.new) do
       get episode_discussion_path(expanded.episode), params: { expanded: [expanded.id, outside.id] }
     end
 

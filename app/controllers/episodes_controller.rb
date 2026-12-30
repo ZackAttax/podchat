@@ -4,10 +4,12 @@ class EpisodesController < ApplicationController
 
   def show
     @episode = SpotifyApi.find_episode(params[:id])
-    add_breadcrumb @episode.show.name, podcasts_show_url(@episode.show.id)
-    add_breadcrumb @episode.name, episode_url(@episode.id)
+    if (show = @episode.show)
+      add_breadcrumb show.name, podcasts_show_url(show.id, query: catalog_query)
+    end
+    add_breadcrumb @episode.name, episode_url(@episode.id, query: catalog_query)
     @comments = Comment.by_episode_in_order_by_timestamp(@episode.id).includes(:user, :replies)
-    @comment = Comment.new(episode: @episode.id, timestamp: 0)
+    @comment = Comment.new(episode: @episode.id)
   end
 
   def discussion

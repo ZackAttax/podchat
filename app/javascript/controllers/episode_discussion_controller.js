@@ -134,7 +134,10 @@ export default class extends Controller {
         const linkId = "comment-" + comment.dataset.commentId + "-link-to-replies"
         const current = document.getElementById(linkId)
         const incoming = comment.querySelector("#" + linkId)
-        if (current && incoming && this.commentsTarget.contains(current)) current.textContent = incoming.textContent
+        if (current && incoming && this.commentsTarget.contains(current)) {
+          current.textContent = incoming.textContent
+          if (incoming.dataset.replyCount !== undefined) current.dataset.replyCount = incoming.dataset.replyCount
+        }
       }
     }
 
