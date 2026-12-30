@@ -5,18 +5,22 @@ class CommentsController < ApplicationController
   end
 
   def create
-    current_user.comments.create(comment_params)
+    @comment = current_user.comments.build(comment_params)
+    saved = @comment.save
 
     respond_to do |format|
-      format.html { redirect_to episode_path(current_episode) }
+      format.html do
+        if saved
+          redirect_to episode_path(@comment.episode), status: :see_other
+        else
+          render :edit_draft, status: :unprocessable_content
+        end
+      end
       format.turbo_stream do
-        render turbo_stream: turbo_stream.replace(
-          "comment-form",
-          partial: '/comments/form',
-          locals: {comment: Comment.new,
-          episode: current_episode,
-          }
-        )
+        form_comment = saved ? Comment.new(episode: @comment.episode, timestamp: 0) : @comment
+        render turbo_stream: turbo_stream.replace("comment-form", partial: "comments/form",
+                                                   locals: { comment: form_comment }),
+               status: saved ? :ok : :unprocessable_content
       end
     end
   end
@@ -24,10 +28,6 @@ class CommentsController < ApplicationController
   private
 
   def comment_params
-    params.require(:comment).permit(:episode, :timestamp, :content)
-  end
-
-  def current_episode
-    params[:comment][:episode]
+    params.expect(comment: [:episode, :timestamp, :content])
   end
 end

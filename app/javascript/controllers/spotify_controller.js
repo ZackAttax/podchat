@@ -20,15 +20,17 @@ export default class extends Controller {
         };
         const callback = (EmbedController) => {
           const playBackPositionBroadcast = (playbackEvent) => {
-            this.timestampTarget.value = playbackEvent.data.position;
-            let milliseconds = playbackEvent.data.position;
-            let seconds = Math.floor((milliseconds / 1000) % 60);
-            let minutes = Math.floor((milliseconds / 1000 / 60) % 60);
-            let hours = Math.floor((milliseconds / (1000 * 60 * 60)) % 24);
-            hours = (hours < 10) ? "0" + hours : hours;
-            minutes = (minutes < 10) ? "0" + minutes : minutes;
-            seconds = (seconds < 10) ? "0" + seconds : seconds;
-            this.timestampLabelTarget.innerHTML = hours + ":" + minutes + ":" + seconds;
+            const milliseconds = playbackEvent.data?.position;
+            if (!Number.isInteger(milliseconds) || milliseconds < 0 || milliseconds > 2147483647) return;
+            if (!this.hasTimestampTarget || this.timestampTarget.dataset.retainDraft === "true") return;
+
+            this.timestampTarget.value = milliseconds;
+            const elapsed = Math.floor(milliseconds / 1000);
+            const hours = Math.floor(elapsed / 3600);
+            const minutes = Math.floor((elapsed % 3600) / 60);
+            const seconds = elapsed % 60;
+            this.timestampLabelTarget.textContent = [hours, minutes, seconds]
+              .map((part) => String(part).padStart(2, "0")).join(":");
           };
 
           const removePlaybackListener = (eventName, handler) => {

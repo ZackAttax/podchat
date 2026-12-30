@@ -21,7 +21,7 @@ class AccountDeletionSystemTest < ApplicationSystemTestCase
     spotify = Object.new
     spotify.define_singleton_method(:find_episode) { |_id| episode }
 
-    stub_const(Object, :SpotifyApi, spotify) do
+    stub_const(SpotifyApi, :CATALOG, spotify) do
       other_author_session = browser_session(author, episode_path(episode_id))
       observer_session = browser_session(observer, episode_path(episode_id))
       deleting_session = browser_session(author, root_path)
@@ -32,7 +32,7 @@ class AccountDeletionSystemTest < ApplicationSystemTestCase
         assert_selector "##{dom_id(comment, :author)}", text: author.public_username
         find("#comment-#{comment.id}-link-to-replies").click
         assert_selector "##{dom_id(reply, :author)}", text: author.public_username
-        within("##{comment.replies_list_id}") { fill_in "reply_content", with: "Draft on a retained discussion" }
+        within("##{comment.replies_list_id}") { fill_in "Add your reply", with: "Draft on a retained discussion" }
         execute_script(<<~JS, collapsed.replies_list_id)
           const target = arguments[0]
           document.addEventListener("turbo:before-stream-render", function holdExpansion(event) {
@@ -66,7 +66,7 @@ class AccountDeletionSystemTest < ApplicationSystemTestCase
       using_session(observer_session) do
         assert_selector "##{dom_id(comment, :author)}", text: "Deleted listener"
         assert_selector "##{dom_id(reply, :author)}", text: "Deleted listener"
-        within("##{comment.replies_list_id}") { assert_field "reply_content", with: "Draft on a retained discussion" }
+        within("##{comment.replies_list_id}") { assert_field "Add your reply", with: "Draft on a retained discussion" }
         execute_script("Turbo.renderStreamMessage(window.delayedExpansion)")
         assert_selector "##{dom_id(delayed_reply, :author)}", text: "Deleted listener"
         assert_text delayed_reply.content

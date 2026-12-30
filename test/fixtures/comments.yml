@@ -3,9 +3,11 @@
 one:
   content: MyText
   user: one
-  episode: MyString
+  episode: EpisodeFixture00000001
+  timestamp: 0
 
 two:
   content: MyText
   user: two
-  episode: MyString
+  episode: EpisodeFixture00000001
+  timestamp: 0
