@@ -176,7 +176,7 @@ class PodcastsControllerTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_select "p", text: "Spotify playback is unavailable for this episode."
       assert_select "#embed-iframe", count: 0
-      assert_select "#comment-form form"
+      assert_select "#comment-form form button:not([disabled])", text: "Post at 00:00:00"
       assert_select "#comment-list p", text: comments(:one).content
 
       get episode_path("missing"), params: { query: term }

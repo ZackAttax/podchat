@@ -1,0 +1,44 @@
+name: CI
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      RAILS_ENV: test
+      PGHOST: /var/run/postgresql
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Read the pinned versions from .ruby-version and Gemfile.lock.
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
+        with:
+          bundler-cache: true
+
+      - name: Prepare PostgreSQL test database
+        run: |
+          sudo systemctl start postgresql.service
+          # Rails fixture loading disables foreign key triggers in this runner's cluster.
+          sudo -u postgres createuser --superuser "$USER"
+          psql --dbname=postgres --command='\conninfo'
+          bin/rails db:prepare
+
+      - name: Build Tailwind assets
+        run: bin/rails tailwindcss:build
+
+      - name: Run Rails tests
+        run: PARALLEL_WORKERS=1 bin/rails test
+
+      - name: Check Zeitwerk autoloading
+        run: bin/rails zeitwerk:check
+
+      - name: Run headless system tests
+        run: SE_CHROMEDRIVER="$CHROMEWEBDRIVER/chromedriver" bin/rails test:system

@@ -10,23 +10,27 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.0].define(version: 2024_01_19_162319) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_30_002926) do
   # These are extensions that must be enabled in order to support this database
-  enable_extension "plpgsql"
+  enable_extension "pg_catalog.plpgsql"
 
   create_table "comments", force: :cascade do |t|
-    t.text "content"
-    t.bigint "user_id", null: false
+    t.text "content", null: false
+    t.bigint "user_id"
     t.string "episode"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.integer "timestamp", default: 0
+    t.integer "timestamp", null: false
+    t.jsonb "legacy_values", default: {}, null: false
     t.index ["user_id"], name: "index_comments_on_user_id"
+    t.check_constraint "\"timestamp\" >= 0", name: "comments_nonnegative_timestamp"
+    t.check_constraint "content IS NOT NULL AND content ~ '[^[:space:]\u0085   - \u2028\u2029  　]'::text AND char_length(content) <= 5000", name: "comments_valid_content"
+    t.check_constraint "episode IS NOT NULL AND (episode::text COLLATE \"C\") ~ '^[0-9A-Za-z]{22}$'::text OR episode IS NULL AND legacy_values ? 'episode'::text", name: "comments_valid_episode"
   end
 
   create_table "replies", force: :cascade do |t|
     t.text "content"
-    t.bigint "user_id", null: false
+    t.bigint "user_id"
     t.bigint "comment_id", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
@@ -50,11 +54,12 @@ ActiveRecord::Schema[7.0].define(version: 2024_01_19_162319) do
     t.string "refresh_token"
     t.string "spotify_uid"
     t.datetime "token_expires_at"
+    t.string "username"
     t.index ["email"], name: "index_users_on_email", unique: true
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
   end
 
-  add_foreign_key "comments", "users"
+  add_foreign_key "comments", "users", on_delete: :nullify
   add_foreign_key "replies", "comments"
-  add_foreign_key "replies", "users"
+  add_foreign_key "replies", "users", on_delete: :nullify
 end

@@ -9,7 +9,7 @@ class EpisodesController < ApplicationController
     end
     add_breadcrumb @episode.name, episode_url(@episode.id, query: catalog_query)
     @comments = Comment.by_episode_in_order_by_timestamp(@episode.id).includes(:user, :replies)
-    @comment = Comment.new
+    @comment = Comment.new(episode: @episode.id)
   end
 
   def index
