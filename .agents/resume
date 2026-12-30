@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Package-managed services survive snapshots and do not belong to an agent shell.
+sudo systemctl start postgresql redis-server
+pg_isready -q
+redis-cli ping
