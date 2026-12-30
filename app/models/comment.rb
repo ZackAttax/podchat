@@ -3,8 +3,10 @@ class Comment < ApplicationRecord
   before_create :check_currently_playing
   after_create_commit :append_new_comment
   scope :by_episode_in_order_by_timestamp, ->(episode) { where(episode: episode).order(timestamp: :asc) }
-  belongs_to :user
+  belongs_to :user, optional: true
   has_many :replies
+
+  validates :user, presence: true, on: :create
 
   def human_readable_timestamp
     seconds = self.timestamp / 1000
@@ -26,13 +28,10 @@ class Comment < ApplicationRecord
   private
 
   def check_currently_playing
-    # Fetch currently playing episode and timestamp if the user has an access token
-  episode_and_timestamp = user.get_currently_playing_episode_and_timestamp if user.access_token.present?
+    return if user&.access_token.blank?
 
-  # Update timestamp if the episode ID matches the currently playing episode
-  if episode_and_timestamp.present? && episode_and_timestamp[:id] == episode
-    self.timestamp = episode_and_timestamp[:timestamp]
-  end
+    playback = user.get_currently_playing_episode_and_timestamp
+    self.timestamp = playback[:timestamp] if playback.present? && playback[:id] == episode
   end
 
   def find_closest_comment_dom_id
@@ -44,6 +43,7 @@ class Comment < ApplicationRecord
   end
 
   def append_new_comment
+    reload
     broadcast_append_to(
       self.episode,
       target: determine_target_value,

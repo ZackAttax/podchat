@@ -13,6 +13,27 @@ class User < ApplicationRecord
     username.presence || "Listener #{id}"
   end
 
+  def delete_account!
+    self.class.transaction(requires_new: true) do |transaction|
+      lock!
+      targets = discussion_author_targets
+      destroy!
+
+      transaction.after_commit do
+        Rails.error.handle { ActionCable.server.remote_connections.where(current_user_id: id).disconnect(reconnect: false) }
+        targets.each do |episode, authors|
+          next if episode.blank?
+
+          Rails.error.handle do
+            label = I18n.t("discussion.deleted_listener")
+            updates = authors.map { |_, target| ApplicationController.helpers.turbo_stream.update(target, label) }
+            Turbo::StreamsChannel.broadcast_stream_to(episode, content: updates.join)
+          end
+        end
+      end
+    end
+  end
+
   def self.from_omniauth(params)
     user = User.find_or_initialize_by(email: params[:info][:email]) do |user|
       user.spotify_uid = params[:uid]
@@ -62,5 +83,18 @@ class User < ApplicationRecord
   def token_expired?
     current_datetime = DateTime.now
     token_expires_at < current_datetime
+  end
+
+  private
+
+  def discussion_author_targets
+    comment_prefix = ActionView::RecordIdentifier.dom_class(Comment, :author)
+    reply_prefix = ActionView::RecordIdentifier.dom_class(Reply, :author)
+    comment_targets = comments.pluck(:episode, :id).map { |episode, id| [episode, "#{comment_prefix}_#{id}"] }
+    reply_targets = replies.joins(:comment).pluck("comments.episode", "replies.id").map do |episode, id|
+      [episode, "#{reply_prefix}_#{id}"]
+    end
+
+    (comment_targets + reply_targets).group_by(&:first)
   end
 end
