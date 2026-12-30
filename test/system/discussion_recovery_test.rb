@@ -115,6 +115,50 @@ class DiscussionRecoveryTest < DiscussionBrowserTestCase
     end
   end
 
+  test "a delayed live insertion preserves the recovered comment's reply draft" do
+    with_catalog do
+      observer = open_episode(users(:two))
+      using_session(observer) do
+        disconnect_cable
+        first = Comment.create!(user: users(:one), episode: EPISODE, timestamp: 1_000, content: "Recovered first")
+        second = Comment.create!(user: users(:one), episode: EPISODE, timestamp: 2_000, content: "Recovered second")
+        reconnect_cable
+        assert_discussion_order([first, second])
+
+        [first, second].each do |comment|
+          expand(comment)
+          form = "##{comment.replies_list_id} form"
+          within(form) { fill_in "Add your reply", with: "Keep this draft" }
+          execute_script("window.recoveredReplyForm = document.querySelector(arguments[0])", form)
+
+          html = ApplicationController.render(CommentComponent.new(comment: comment), layout: false)
+          stream = if comment == first
+            ApplicationController.helpers.turbo_stream.prepend("comment-list", html)
+          else
+            ApplicationController.helpers.turbo_stream.after(first.list_id, html)
+          end
+
+          execute_script(<<~JS, stream.to_s)
+            document.addEventListener("turbo:before-stream-render", (event) => {
+              const render = event.detail.render
+              event.detail.render = async (stream) => {
+                await render(stream)
+                document.documentElement.dataset.delayedInsertionRendered = "true"
+              }
+            }, { once: true })
+            delete document.documentElement.dataset.delayedInsertionRendered
+            Turbo.renderStreamMessage(arguments[0])
+          JS
+
+          assert_selector "html[data-delayed-insertion-rendered]"
+          assert_discussion_order([first, second])
+          assert evaluate_script("window.recoveredReplyForm === document.querySelector(arguments[0])", form)
+          within(form) { assert_field "Add your reply", with: "Keep this draft" }
+        end
+      end
+    end
+  end
+
   private
 
   def with_catalog

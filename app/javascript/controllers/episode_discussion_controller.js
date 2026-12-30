@@ -45,6 +45,24 @@ export default class extends Controller {
     if (this.recovery) this.recovery.sawLiveUpdates = true
   }
 
+  preserveExistingComments(event) {
+    const stream = event.target
+    const list = this.commentsTarget
+    const targetsList = stream.action === "prepend" && stream.target === list.id
+    const targetsComment = stream.action === "after" &&
+      document.getElementById(stream.target)?.parentElement === list
+    if (!targetsList && !targetsComment) return
+
+    const render = event.detail.render
+    event.detail.render = (incoming) => {
+      const existingIds = new Set(Array.from(list.children, (comment) => comment.id))
+      for (const comment of Array.from(incoming.templateElement.content.children)) {
+        if (comment.hasAttribute("data-comment-id") && existingIds.has(comment.id)) comment.remove()
+      }
+      return render(incoming)
+    }
+  }
+
   expandedReplies() {
     return new Map(Array.from(
       this.commentsTarget.querySelectorAll("[data-expanded-comment-id]"),

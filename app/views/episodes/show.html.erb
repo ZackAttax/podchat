@@ -2,7 +2,7 @@
      data-spotify-uri-value="<%= @episode.uri %>"
      data-episode-discussion-episode-value="<%= @episode.id %>"
      data-episode-discussion-url-value="<%= episode_discussion_path(@episode.id) %>"
-     data-action="turbo:before-render@document->episode-discussion#suspend">
+     data-action="turbo:before-render@document->episode-discussion#suspend turbo:before-stream-render@document->episode-discussion#preserveExistingComments">
   <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
   <div id="embed-iframe" data-spotify-target="episode"></div>
   
