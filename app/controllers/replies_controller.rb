@@ -3,7 +3,7 @@ class RepliesController < ApplicationController
   before_action :set_current_comment
 
   def index
-    @replies = @current_comment.replies.includes(:user)
+    @replies = @current_comment.replies.includes(:user).order(:id)
     respond_to do |format|
       format.turbo_stream
       format.html { redirect_to episode_url(@current_comment.episode) }
@@ -48,6 +48,6 @@ class RepliesController < ApplicationController
   end
 
   def reply_params
-    params.permit(reply: [:content]).fetch(:reply, {})
+    params.expect(reply: [:content])
   end
 end

@@ -5,6 +5,18 @@ require "turbo/broadcastable/test_helper"
 class RepliesControllerTest < ActionDispatch::IntegrationTest
   include Turbo::Broadcastable::TestHelper
 
+  test "an array-shaped reply returns a bad request without saving or broadcasting" do
+    comment = comments(:one)
+    sign_in users(:one)
+
+    assert_no_difference("Reply.count") do
+      assert_no_broadcasts(comment.episode) do
+        post comments_replies_create_path(comment, format: :turbo_stream), params: { reply: [{ content: "One" }] }
+      end
+    end
+    assert_response :bad_request
+  end
+
   test "only members can post" do
     post comments_replies_create_path(comments(:one))
     assert_redirected_to new_user_session_path

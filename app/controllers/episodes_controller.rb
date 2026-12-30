@@ -12,6 +12,20 @@ class EpisodesController < ApplicationController
     @comment = Comment.new(episode: @episode.id)
   end
 
+  def discussion
+    @episode_id = params[:id]
+    return head :not_found unless Comment::EPISODE_ID.match?(@episode_id)
+
+    @comments = Comment.by_episode_in_order_by_timestamp(@episode_id).includes(:user).load
+    replies = Reply.where(comment_id: @comments.map(&:id))
+    @reply_counts = replies.group(:comment_id).count
+    expanded = params.permit(expanded: []).fetch(:expanded, [])
+    @expanded_replies = replies.where(comment_id: expanded).includes(:user).order(:id).group_by(&:comment_id)
+
+    no_store
+    render layout: false
+  end
+
   def index
   end
 

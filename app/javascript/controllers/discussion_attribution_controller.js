@@ -18,6 +18,10 @@ export default class extends Controller {
   }
 
   restoreDeletedLabels() {
+    for (const author of this.element.querySelectorAll("[data-discussion-author][data-deleted-author]")) {
+      this.deletedAuthors.set(author.id, author.textContent)
+    }
+
     for (const [id, label] of this.deletedAuthors) {
       const author = document.getElementById(id)
       if (author && this.element.contains(author) && author.textContent !== label) author.textContent = label
