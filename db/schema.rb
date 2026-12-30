@@ -10,13 +10,13 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_195800) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_30_002926) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
   create_table "comments", force: :cascade do |t|
     t.text "content", null: false
-    t.bigint "user_id", null: false
+    t.bigint "user_id"
     t.string "episode"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
@@ -30,7 +30,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_195800) do
 
   create_table "replies", force: :cascade do |t|
     t.text "content"
-    t.bigint "user_id", null: false
+    t.bigint "user_id"
     t.bigint "comment_id", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
@@ -54,11 +54,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_195800) do
     t.string "refresh_token"
     t.string "spotify_uid"
     t.datetime "token_expires_at"
+    t.string "username"
     t.index ["email"], name: "index_users_on_email", unique: true
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
   end
 
-  add_foreign_key "comments", "users"
+  add_foreign_key "comments", "users", on_delete: :nullify
   add_foreign_key "replies", "comments"
-  add_foreign_key "replies", "users"
+  add_foreign_key "replies", "users", on_delete: :nullify
 end

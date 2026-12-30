@@ -14,7 +14,7 @@ class OrderedCommentBroadcastsTest < ApplicationSystemTestCase
     spotify = Object.new
     spotify.define_singleton_method(:find_episode) { |_id| episode }
 
-    stub_const(Object, :SpotifyApi, spotify) do
+    stub_const(SpotifyApi, :CATALOG, spotify) do
       open_episode(:poster, users(:one), episode_id)
       open_episode(:observer, users(:two), episode_id)
 

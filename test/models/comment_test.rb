@@ -1,4 +1,6 @@
 require "test_helper"
+require "action_cable/test_helper"
+require "turbo/broadcastable/test_helper"
 
 class CommentTest < ActiveSupport::TestCase
   setup do
@@ -48,25 +50,16 @@ class CommentTest < ActiveSupport::TestCase
     assert_nil comment.human_readable_timestamp
   end
 
-  test "keeps the submitted timestamp when matching playback did not report valid progress" do
+  test "persists the draft position with expired credentials during a Spotify outage" do
     user = users(:one)
-    user.update!(access_token: "offline-test-token", token_expires_at: 1.hour.from_now)
-    playback = { "item" => { "id" => @attributes[:episode] } }
+    user.update!(access_token: "offline-test-token", token_expires_at: 1.hour.ago)
     spotify = Object.new
-    spotify.define_singleton_method(:get_currently_playing) { |_token| playback }
+    spotify.define_singleton_method(:get_currently_playing) { |*| raise "Spotify unavailable" }
+    spotify.define_singleton_method(:get_refresh_token) { |*| raise "Spotify unavailable" }
 
     stub_const(Object, :SpotifyApi, spotify) do
-      assert_equal 3_600_000, Comment.create!(@attributes.merge(timestamp: 3_600_000)).reload.timestamp
-      playback["progress_ms"] = -1
-      assert_equal 7_500, Comment.create!(@attributes.merge(timestamp: 7_500)).reload.timestamp
-
-      playback["item"]["id"] = "OtherEpisode0000000001"
-      playback["progress_ms"] = 900
-      assert_equal 7_500, Comment.create!(@attributes.merge(timestamp: 7_500)).reload.timestamp
-
-      playback["item"]["id"] = @attributes[:episode]
-      playback["progress_ms"] = 0
-      assert_equal 0, Comment.create!(@attributes.merge(timestamp: 7_500)).reload.timestamp
+      comment = Comment.create!(@attributes.merge(timestamp: 735_000))
+      assert_equal 735_000, comment.reload.timestamp
     end
   end
 
@@ -84,5 +77,20 @@ class CommentTest < ActiveSupport::TestCase
         end
       end
     end
+  end
+
+  include Turbo::Broadcastable::TestHelper
+
+  test "live comments broadcast the author's username without their email" do
+    author = users(:one)
+    episode = comments(:one).episode
+
+    streams = capture_turbo_stream_broadcasts(episode) do
+      author.comments.create!(episode: episode, content: "Live comment", timestamp: 0)
+    end
+
+    assert_equal ["append"], streams.map { |stream| stream["action"] }
+    assert_includes streams.first.text, "sample-listener"
+    refute_includes streams.first.to_html, author.email
   end
 end

@@ -17,7 +17,7 @@ class CommentsController < ApplicationController
         end
       end
       format.turbo_stream do
-        form_comment = saved ? Comment.new(episode: @comment.episode, timestamp: 0) : @comment
+        form_comment = saved ? Comment.new(episode: @comment.episode) : @comment
         render turbo_stream: turbo_stream.replace("comment-form", partial: "comments/form",
                                                    locals: { comment: form_comment }),
                status: saved ? :ok : :unprocessable_content
@@ -28,6 +28,6 @@ class CommentsController < ApplicationController
   private
 
   def comment_params
-    params.permit(comment: [:episode, :timestamp, :content]).fetch(:comment, {})
+    params.expect(comment: [:episode, :timestamp, :content])
   end
 end

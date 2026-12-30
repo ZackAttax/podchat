@@ -4,6 +4,17 @@ require "action_cable/test_helper"
 class CommentsControllerTest < ActionDispatch::IntegrationTest
   include ActionCable::TestHelper
 
+  test "an array-shaped comment returns a bad request without saving or broadcasting" do
+    sign_in users(:one)
+
+    assert_no_difference("Comment.count") do
+      assert_no_broadcasts(draft[:episode]) do
+        post comments_create_path(format: :turbo_stream), params: { comment: [draft] }
+      end
+    end
+    assert_response :bad_request
+  end
+
   test "only members can post" do
     post comments_create_path
     assert_redirected_to new_user_session_path
@@ -23,7 +34,7 @@ class CommentsControllerTest < ActionDispatch::IntegrationTest
                          { "spotify" => "https://open.spotify.com/episode/#{draft[:episode]}" }, show)
     spotify = Object.new
     spotify.define_singleton_method(:find_episode) { |_id| episode }
-    stub_const(Object, :SpotifyApi, spotify) { follow_redirect! }
+    stub_const(SpotifyApi, :CATALOG, spotify) { follow_redirect! }
 
     comment = Comment.find_by!(content: draft[:content])
     assert_response :success
@@ -42,7 +53,8 @@ class CommentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_turbo_stream action: :replace, target: "comment-form" do
       assert_select "textarea[name='comment[content]']", text: ""
-      assert_select "input[name='comment[timestamp]'][value='0']"
+      assert_select "input[name='comment[timestamp]'][disabled]"
+      assert_select "button[name='comment[timestamp]'][value='0']", text: "Post at 00:00:00"
     end
   end
 
@@ -75,7 +87,7 @@ class CommentsControllerTest < ActionDispatch::IntegrationTest
     assert_turbo_stream status: :unprocessable_content, action: :replace, target: "comment-form" do
       assert_select "[role='alert'] li", text: /too long/
       assert_select "textarea[name='comment[content]']", text: oversized
-      assert_select "input[name='comment[timestamp]'][value='3600000'][data-retain-draft='true']"
+      assert_select "form[data-timestamp-captured='true'] input[name='comment[timestamp]'][value='3600000']"
     end
   end
 
