@@ -4,7 +4,6 @@ class Comment < ApplicationRecord
   EPISODE_ID = /\A[0-9A-Za-z]{22}\z/
   TIMESTAMP_RANGE = 0..2_147_483_647
 
-  before_create :check_currently_playing
   after_create_commit :append_new_comment
   scope :by_episode_in_order_by_timestamp, ->(episode) { where(episode: episode).order(timestamp: :asc) }
   belongs_to :user, optional: true
@@ -37,16 +36,6 @@ class Comment < ApplicationRecord
   end
 
   private
-
-  def check_currently_playing
-    return if user&.access_token.blank?
-
-    playback = user.get_currently_playing_episode_and_timestamp
-    position = playback&.fetch(:timestamp, nil)
-    if playback&.fetch(:id, nil) == episode && position.is_a?(Integer) && TIMESTAMP_RANGE.cover?(position)
-      self.timestamp = position
-    end
-  end
 
   def find_closest_comment_dom_id
     Comment
