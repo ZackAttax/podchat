@@ -1,0 +1,5 @@
+<div class="m-5">
+  <h1 class="font-semibold">Edit your reply</h1>
+  <%= render "replies/form", reply: @reply, comment: @current_comment, turbo: false %>
+  <%= link_to "Back to the episode", episode_path(@current_comment.episode), class: "text-sm underline" %>
+</div>

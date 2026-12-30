@@ -1,14 +1,40 @@
 require "test_helper"
-require "active_record/testing/query_assertions"
 
 class EpisodesControllerTest < ActionDispatch::IntegrationTest
-  include ActiveRecord::Assertions::QueryAssertions
-
   test "episode requires authentication" do
     get episode_path("episode")
     assert_redirected_to new_user_session_path
   end
 
+  test "discussion recovery requires authentication" do
+    get episode_discussion_path(comments(:one).episode)
+    assert_redirected_to new_user_session_path
+  end
+
+  test "discussion recovery includes ordered comments and only the requested episode's expanded replies" do
+    sign_in users(:one)
+    expanded = comments(:one)
+    collapsed = comments(:two)
+    outside = Comment.create!(user: users(:one), episode: "EpisodeFixture00000002", timestamp: 0, content: "Other episode")
+    expanded.replies.create!(user: users(:one), content: "Expanded reply")
+    collapsed.replies.create!(user: users(:one), content: "Collapsed reply")
+    outside.replies.create!(user: users(:one), content: "Unrelated reply")
+
+    stub_const(SpotifyApi, :CATALOG, Object.new) do
+      get episode_discussion_path(expanded.episode), params: { expanded: [expanded.id, outside.id] }
+    end
+
+    assert_response :success
+    assert_includes response.headers["Cache-Control"], "no-store"
+    assert_select "[data-discussion-comments] > li" do |items|
+      assert_equal [expanded, collapsed].sort_by(&:id).map(&:list_id), items.map { |item| item["id"] }
+    end
+    assert_select "#comment-#{collapsed.id}-link-to-replies", text: "2 Replies"
+    assert_select "[data-replies-for=?] li", expanded.id.to_s, text: /Expanded reply/
+    refute_includes response.body, "Collapsed reply"
+    refute_includes response.body, "Unrelated reply"
+    assert_select "form, #embed-iframe", count: 0
+  end
   test "collapsed threads use one grouped count query as the discussion grows" do
     sign_in users(:one)
     episode_id = comments(:one).episode
@@ -19,7 +45,7 @@ class EpisodesControllerTest < ActionDispatch::IntegrationTest
     spotify = Object.new
     spotify.define_singleton_method(:find_episode) { |_id| episode }
 
-    stub_const(Object, :SpotifyApi, spotify) do
+    stub_const(SpotifyApi, :CATALOG, spotify) do
       load_collapsed_discussion(episode_id)
       assert_select "#comment-list > li", count: 2
       assert_select "#comment-#{comments(:one).id}-link-to-replies", text: "1 Reply"
@@ -41,7 +67,7 @@ class EpisodesControllerTest < ActionDispatch::IntegrationTest
       get comments_replies_index_path(ids.last, format: :turbo_stream)
       assert_turbo_stream action: :update, target: "comment-#{ids.last}-replies" do
         assert_select "li", text: /Deferred reply body/, count: 5
-        assert_select "li", text: /#{Regexp.escape(users(:two).email)}/, count: 5
+        assert_select "li", text: /#{Regexp.escape(users(:two).public_username)}/, count: 5
       end
 
       assert_queries_match(/\bFROM "replies"/, count: 1) do

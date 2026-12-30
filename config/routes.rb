@@ -10,6 +10,7 @@ Rails.application.routes.draw do
   post 'comments/:comment_id/replies', to: 'replies#create', as: :comments_replies_create
 
   get 'episodes/:id', to: 'episodes#show', as: :episode
+  get 'episodes/:id/discussion', to: 'episodes#discussion', as: :episode_discussion
   get 'episodes/index'
   get 'episodes/search'
 
@@ -21,7 +22,7 @@ Rails.application.routes.draw do
   # devise_for :users, controllers: { omniauth_callbacks: 'users/omniauth_callbacks', sessions: 'users/sessions',
   # registrations: 'users/registrations'}
   # config/routes.rb
-devise_for :users, controllers: { omniauth_callbacks: 'users/omniauth_callbacks' }
+  devise_for :users, controllers: { omniauth_callbacks: 'users/omniauth_callbacks', registrations: 'users/registrations' }
 
 # Custom route for Spotify OmniAuth authorization
 # get '/users/spotify/omniauth_authorize', to: 'users/omniauth_callbacks#spotify', as: :user_spotify_omniauth_authorize

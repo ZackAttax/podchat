@@ -1,5 +1,6 @@
 one:
   email: one@example.test
+  username: sample-listener
   confirmed_at: 2024-01-01
 
 two:

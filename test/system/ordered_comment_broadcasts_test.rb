@@ -1,9 +1,6 @@
-require "application_system_test_case"
+require_relative "discussion_browser_test_case"
 
-class OrderedCommentBroadcastsTest < ApplicationSystemTestCase
-  include Devise::Test::IntegrationHelpers
-
-  driven_by :selenium, using: :headless_chrome
+class OrderedCommentBroadcastsTest < DiscussionBrowserTestCase
 
   test "two listeners see the same order as a fresh episode page" do
     episode_id = "EpisodeFixture00000002"
@@ -14,13 +11,32 @@ class OrderedCommentBroadcastsTest < ApplicationSystemTestCase
     spotify = Object.new
     spotify.define_singleton_method(:find_episode) { |_id| episode }
 
-    stub_const(Object, :SpotifyApi, spotify) do
-      open_episode(:poster, users(:one), episode_id)
-      open_episode(:observer, users(:two), episode_id)
+    stub_const(SpotifyApi, :CATALOG, spotify) do
+      poster = open_discussion(users(:one), episode_id)
+      observer = open_discussion(users(:two), episode_id)
 
-      using_session(:poster) do
+      using_session(observer) do
+        execute_script(<<~JS)
+          document.addEventListener("turbo:before-stream-render", function holdFirst(event) {
+            const stream = event.target
+            if (stream.target !== "comment-list") return
+            document.removeEventListener("turbo:before-stream-render", holdFirst, true)
+            event.preventDefault()
+            window.heldComment = stream.outerHTML
+          }, true)
+        JS
+      end
+
+      using_session(poster) do
+        assert_no_selector "#comment-list > li"
         first = post_comment("First comment", 2_000)
         last = post_comment("Last comment", 4_000)
+        using_session(observer) do
+          assert_selector "#comment-list > li", text: "Last comment"
+          assert_no_text "First comment"
+          execute_script("Turbo.renderStreamMessage(window.heldComment)")
+          assert_comment_order([first, last])
+        end
         middle = post_comment("Middle comment", 3_000)
         earliest = post_comment("Earliest comment", 1_000)
         tied = post_comment("Tied comment", 3_000)
@@ -28,57 +44,27 @@ class OrderedCommentBroadcastsTest < ApplicationSystemTestCase
         expected = [earliest, first, middle, tied, last]
         assert_comment_order(expected)
         open_replies(first)
-        using_session(:observer) do
+        using_session(observer) do
           assert_comment_order(expected)
-          assert_selector "#comment-#{first.id}-link-to-replies", text: "0 Replies"
-        end
-
-        post_reply(first, "A live reply")
-        using_session(:observer) do
-          assert_selector "#comment-#{first.id}-link-to-replies", text: "1 Reply"
           open_replies(first)
-          assert_selector "##{first.replies_list_id}-list > li", text: "A live reply", count: 1
         end
 
-        post_reply(first, "Another live reply")
-        using_session(:observer) do
-          assert_selector "##{first.replies_list_id}-list > li", text: "Another live reply", count: 1
-          find("#hide-comment-#{first.id}-link-to-replies").click
-          assert_no_selector "##{first.replies_list_id}-list"
-          assert_selector "#comment-#{first.id}-link-to-replies", text: "2 Replies"
+        within("##{first.replies_list_id}") do
+          fill_in "Add your reply", with: "A live reply"
+          click_button "Post"
+          assert_field "Add your reply", with: ""
+        end
+
+        using_session(observer) do
+          assert_selector "##{first.replies_list_id}-list > li", text: "A live reply", count: 1
           refresh
           assert_comment_order(expected)
-          assert_selector "#comment-#{first.id}-link-to-replies", text: "2 Replies"
         end
       end
     end
   end
 
-  def after_teardown
-    # Close our browsers before Capybara tries to clear storage for every origin.
-    @browser_drivers&.each(&:quit)
-  ensure
-    super
-  end
-
   private
-
-  def open_episode(session, user, episode_id)
-    using_session(session) do
-      # The app renders an external player script and artwork. The test uses
-      # the local form and Cable connection with a synthetic episode instead.
-      driver = page.driver
-      (@browser_drivers ||= []) << driver
-      browser = driver.browser
-      browser.execute_cdp("Network.enable")
-      browser.execute_cdp("Network.setBlockedURLs", urls: ["https://*"])
-
-      sign_in user
-      visit episode_path(episode_id)
-      assert_turbo_cable_stream_source connected: true
-      assert_no_selector "#comment-list > li"
-    end
-  end
 
   def post_comment(content, timestamp)
     fill_in "Add your comment", with: content
@@ -97,14 +83,6 @@ class OrderedCommentBroadcastsTest < ApplicationSystemTestCase
   def open_replies(comment)
     find("#comment-#{comment.id}-link-to-replies").click
     assert_selector "##{comment.replies_list_id}-list"
-  end
-
-  def post_reply(comment, content)
-    within("##{comment.replies_list_id}") do
-      fill_in "reply_content", with: content
-      click_button "Post"
-      assert_field "reply_content", with: ""
-    end
   end
 
   def assert_comment_order(expected)

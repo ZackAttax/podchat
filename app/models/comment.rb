@@ -4,12 +4,12 @@ class Comment < ApplicationRecord
   EPISODE_ID = /\A[0-9A-Za-z]{22}\z/
   TIMESTAMP_RANGE = 0..2_147_483_647
 
-  before_create :check_currently_playing
   after_create_commit :append_new_comment
   scope :by_episode_in_order_by_timestamp, ->(episode) { where(episode: episode).order(:timestamp, :id) }
-  belongs_to :user
+  belongs_to :user, optional: true
   has_many :replies
 
+  validates :user, presence: true, on: :create
   validates :content, presence: true, length: { maximum: MAX_CONTENT_LENGTH }
   validates :episode, format: { with: EPISODE_ID, message: "must be a 22-character Spotify episode ID" }
   validates :timestamp, numericality: {
@@ -37,31 +37,19 @@ class Comment < ApplicationRecord
 
   private
 
-  def check_currently_playing
-    return if user.access_token.blank?
-
-    playback = user.get_currently_playing_episode_and_timestamp
-    position = playback&.fetch(:timestamp, nil)
-    if playback&.fetch(:id, nil) == episode && position.is_a?(Integer) && TIMESTAMP_RANGE.cover?(position)
-      self.timestamp = position
-    end
-  end
-
-  def find_closest_comment_dom_id
-    Comment.by_episode_in_order_by_timestamp(episode)
-      .where("(timestamp, id) < (?, ?)", timestamp, id)
-      .reverse_order
-      .first&.list_id
-  end
 
   def append_new_comment
-    predecessor_id = find_closest_comment_dom_id
-    html = ApplicationController.render(CommentComponent.new(comment: self), layout: false)
+    reload
+    author_id = user_id
+    render_post = -> { ApplicationController.render(CommentComponent.new(comment: self), layout: false) }
+    html = render_post.call
 
-    if predecessor_id
-      broadcast_after_to(episode, target: predecessor_id, html: html)
-    else
-      broadcast_prepend_to(episode, target: "comment-list", html: html)
+    User.while_discussion_author_locked(author_id) do |author_exists|
+      if author_id && !author_exists
+        reload
+        html = render_post.call
+      end
+      broadcast_append_to(episode, target: "comment-list", html: html)
     end
   end
 end
