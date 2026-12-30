@@ -108,7 +108,7 @@ class ReplyThreadsTest < ApplicationSystemTestCase
     spotify = Object.new
     spotify.define_singleton_method(:find_episode) { |_id| episode }
 
-    stub_const(Object, :SpotifyApi, spotify, &block)
+    stub_const(SpotifyApi, :CATALOG, spotify, &block)
   end
 
   def open_episode(session, user, episode_id)
