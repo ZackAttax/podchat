@@ -47,21 +47,8 @@ class Comment < ApplicationRecord
     end
   end
 
-  def find_closest_comment_dom_id
-    Comment.by_episode_in_order_by_timestamp(episode)
-      .where("(timestamp, id) < (?, ?)", timestamp, id)
-      .reverse_order
-      .first&.list_id
-  end
-
   def append_new_comment
-    predecessor_id = find_closest_comment_dom_id
     html = ApplicationController.render(CommentComponent.new(comment: self), layout: false)
-
-    if predecessor_id
-      broadcast_after_to(episode, target: predecessor_id, html: html)
-    else
-      broadcast_prepend_to(episode, target: "comment-list", html: html)
-    end
+    broadcast_append_to(episode, target: "comment-list", html: html)
   end
 end

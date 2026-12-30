@@ -15,10 +15,28 @@ class OrderedCommentBroadcastsTest < DiscussionBrowserTestCase
       poster = open_discussion(users(:one), episode_id)
       observer = open_discussion(users(:two), episode_id)
 
+      using_session(observer) do
+        execute_script(<<~JS)
+          document.addEventListener("turbo:before-stream-render", function holdFirst(event) {
+            const stream = event.target
+            if (stream.target !== "comment-list") return
+            document.removeEventListener("turbo:before-stream-render", holdFirst, true)
+            event.preventDefault()
+            window.heldComment = stream.outerHTML
+          }, true)
+        JS
+      end
+
       using_session(poster) do
         assert_no_selector "#comment-list > li"
         first = post_comment("First comment", 2_000)
         last = post_comment("Last comment", 4_000)
+        using_session(observer) do
+          assert_selector "#comment-list > li", text: "Last comment"
+          assert_no_text "First comment"
+          execute_script("Turbo.renderStreamMessage(window.heldComment)")
+          assert_comment_order([first, last])
+        end
         middle = post_comment("Middle comment", 3_000)
         earliest = post_comment("Earliest comment", 1_000)
         tied = post_comment("Tied comment", 3_000)
