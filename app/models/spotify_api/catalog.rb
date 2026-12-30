@@ -6,6 +6,16 @@ class SpotifyApi
   class Catalog
     class Unavailable < StandardError; end
     class NotFound < StandardError; end
+    class TimedOut < Unavailable; end
+
+    class RateLimited < Unavailable
+      attr_reader :retry_after
+
+      def initialize(retry_after)
+        super()
+        @retry_after = retry_after
+      end
+    end
 
     Show = Data.define(:id, :name, :description, :images, :external_urls, :total_episodes)
     Episode = Data.define(:id, :name, :description, :release_date, :uri, :external_urls, :show)
@@ -43,7 +53,8 @@ class SpotifyApi
 
     def find_episode(id)
       data = get("episodes/#{URI.encode_www_form_component(id)}")
-      episode(data, show: show(data["show"]))
+      parent_show = show(data["show"]) if data["show"].present?
+      episode(data, show: parent_show)
     end
 
     private
@@ -62,7 +73,9 @@ class SpotifyApi
 
         json(response)
       end
-    rescue Timeout::Error, SocketError, SystemCallError, IOError, OpenSSL::SSL::SSLError, Net::ProtocolError
+    rescue Timeout::Error
+      raise TimedOut, cause: nil
+    rescue SocketError, SystemCallError, IOError, OpenSSL::SSL::SSLError, Net::ProtocolError
       raise Unavailable, cause: nil
     end
 
@@ -93,6 +106,11 @@ class SpotifyApi
     end
 
     def json(response)
+      if response.is_a?(Net::HTTPTooManyRequests)
+        retry_after = Integer(response["Retry-After"], 10, exception: false)
+        retry_after = nil unless retry_after&.positive?
+        raise RateLimited.new(retry_after)
+      end
       raise Unavailable unless response.is_a?(Net::HTTPSuccess)
 
       data = JSON.parse(response.body)
@@ -128,13 +146,16 @@ class SpotifyApi
 
     def episode(data, show: nil)
       validate_item(data)
+      uri = data["uri"]
+      uri = nil unless uri.is_a?(String) && uri.present? && data["is_playable"] != false
       Episode.new(id: data["id"], name: data["name"], description: data["description"],
-                  release_date: data["release_date"], uri: data["uri"],
+                  release_date: data["release_date"], uri: uri,
                   external_urls: external_urls(data), show: show)
     end
 
     def validate_item(data)
-      raise Unavailable unless data.is_a?(Hash) && data["id"].is_a?(String) && data["name"].is_a?(String)
+      raise Unavailable unless data.is_a?(Hash) && data["id"].is_a?(String) &&
+                               data["id"].present? && data["name"].is_a?(String)
     end
 
     def external_urls(data)
