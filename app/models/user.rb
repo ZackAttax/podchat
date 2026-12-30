@@ -7,6 +7,11 @@ class User < ApplicationRecord
   has_many :comments
   has_many :replies
 
+  validates :username, format: { with: /\A[[:alnum:]_-]+\z/ }, allow_blank: true
+
+  def public_username
+    username.presence || "Listener #{id}"
+  end
 
   def self.from_omniauth(params)
     user = User.find_or_initialize_by(email: params[:info][:email]) do |user|

@@ -3,7 +3,9 @@
   <div id="embed-iframe" data-spotify-target="episode"></div>
   
   <div class="mb-5">
-    <%= link_to "Listen on Spotify", @episode.external_urls['spotify'], target: "_blank", class: "bg-green-500 text-white px-4 py-2 rounded-md hover:bg-green-700 focus:outline-none focus:shadow-outline-green active:bg-green-800" %>
+    <% if (spotify_url = @episode.external_urls["spotify"]).present? %>
+      <%= link_to "Listen on Spotify", spotify_url, target: "_blank", class: "bg-green-500 text-white px-4 py-2 rounded-md hover:bg-green-700 focus:outline-none focus:shadow-outline-green active:bg-green-800" %>
+    <% end %>
   </div>
 <div data-controller="turbo-interceptor">
   <%= turbo_stream_from @episode.id %>

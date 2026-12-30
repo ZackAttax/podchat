@@ -1,10 +1,13 @@
 # frozen_string_literal: true
-require 'rspotify'
+require 'base64'
+require 'json'
 require 'net/http'
 require 'uri'
 class SpotifyApi
   BASE_URL = 'https://api.spotify.com/v1/me/player/currently-playing?'
   ACCOUNT_URL = "https://accounts.spotify.com/api/token"
+  CATALOG = Catalog.new
+  private_constant :CATALOG
 
   def self.get_currently_playing(token)
     query_params = { 'additional_types' => 'episode', 'market' => 'US' }
@@ -54,25 +57,18 @@ class SpotifyApi
   end
 
   def self.search_shows(query, offset = 0, limit = 10)
-    RSpotify::Show.search(query, offset: offset, limit: limit, market: "US")
+    CATALOG.search_shows(query, offset: offset, limit: limit)
   end
 
-  def self.show_total_episodes(id)
-    RSpotify.raw_response = true
-    show = RSpotify::Show.find(id, market: "US")
-    RSpotify.raw_response = false
-
-    JSON.parse(show)["total_episodes"]
+  def self.show_episodes(id, offset:, limit:)
+    CATALOG.show_episodes(id, offset: offset, limit: limit)
   end
 
   def self.find_show(id)
-    RSpotify::Show.find(id, market: "US")
+    CATALOG.find_show(id)
   end
 
   def self.find_episode(id)
-    RSpotify::Episode.find(id, market: "US")
+    CATALOG.find_episode(id)
   end
-
-
-
 end
