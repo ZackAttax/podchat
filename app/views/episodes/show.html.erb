@@ -1,12 +1,16 @@
-<div class="mt-5 ml-5 w-96" data-controller="spotify" data-spotify-uri-value=<%= @episode.uri %>>
+<div class="mt-5 ml-5 w-96" data-controller="spotify episode-discussion"
+     data-spotify-uri-value="<%= @episode.uri %>"
+     data-episode-discussion-episode-value="<%= @episode.id %>"
+     data-episode-discussion-url-value="<%= episode_discussion_path(@episode.id) %>"
+     data-action="turbo:before-render@document->episode-discussion#suspend">
   <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
   <div id="embed-iframe" data-spotify-target="episode"></div>
   
   <div class="mb-5">
     <%= link_to "Listen on Spotify", @episode.external_urls['spotify'], target: "_blank", class: "bg-green-500 text-white px-4 py-2 rounded-md hover:bg-green-700 focus:outline-none focus:shadow-outline-green active:bg-green-800" %>
   </div>
-  <%= turbo_stream_from @episode.id %>
-  <ul id="comment-list" role="list" class="space-y-6">
+  <%= turbo_stream_from @episode.id, data: { episode_discussion_target: "stream", action: "message->episode-discussion#recordLiveUpdate" } %>
+  <ul id="comment-list" role="list" class="space-y-6" data-episode-discussion-target="comments">
     <%= render CommentComponent.with_collection(@comments) %>
   </ul>
   <%= render 'comments/form', comment: @comment %>

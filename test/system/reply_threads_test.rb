@@ -1,9 +1,6 @@
-require "application_system_test_case"
+require_relative "discussion_browser_test_case"
 
-class ReplyThreadsTest < ApplicationSystemTestCase
-  include Devise::Test::IntegrationHelpers
-
-  driven_by :selenium, using: :headless_chrome
+class ReplyThreadsTest < DiscussionBrowserTestCase
 
   test "two open reply forms keep separate drafts through failure and repeated submission" do
     first, second = comments(:one, :two)
@@ -16,10 +13,10 @@ class ReplyThreadsTest < ApplicationSystemTestCase
     spotify.define_singleton_method(:find_episode) { |_id| episode }
 
     stub_const(Object, :SpotifyApi, spotify) do
-      open_episode(:observer, users(:two), episode_id)
-      open_episode(:poster, users(:one), episode_id)
+      observer = open_discussion(users(:two), episode_id)
+      poster = open_discussion(users(:one), episode_id)
 
-      using_session(:poster) do
+      using_session(poster) do
         [first, second].each do |comment|
           find("#comment-#{comment.id}-link-to-replies").click
           assert_selector "#{reply_form(comment)} form"
@@ -37,7 +34,7 @@ class ReplyThreadsTest < ApplicationSystemTestCase
           assert_field "Add your reply", with: "Draft to keep"
           assert_no_selector "[role='alert']"
         end
-        using_session(:observer) do
+        using_session(observer) do
           assert_selector "#comment-#{second.id}-link-to-replies", text: "1 Reply"
         end
 
@@ -53,7 +50,7 @@ class ReplyThreadsTest < ApplicationSystemTestCase
           assert_no_selector "##{first.replies_list_id}-list > li", text: content
           assert_distinct_form_ids(first, second)
 
-          using_session(:observer) do
+          using_session(observer) do
             assert_selector "#comment-#{second.id}-link-to-replies", text: "#{index + 2} Replies"
             assert_selector "#comment-#{first.id}-link-to-replies", text: "1 Reply"
           end
@@ -62,27 +59,7 @@ class ReplyThreadsTest < ApplicationSystemTestCase
     end
   end
 
-  def after_teardown
-    # Close the owned Chrome drivers before Capybara resets storage for every origin.
-    @browser_drivers&.each(&:quit)
-  ensure
-    super
-  end
-
   private
-
-  def open_episode(session, user, episode_id)
-    using_session(session) do
-      driver = page.driver
-      (@browser_drivers ||= []) << driver
-      driver.browser.execute_cdp("Network.enable")
-      driver.browser.execute_cdp("Network.setBlockedURLs", urls: ["https://*"])
-
-      sign_in user
-      visit episode_path(episode_id)
-      assert_turbo_cable_stream_source connected: true
-    end
-  end
 
   def reply_form(comment)
     "##{ActionView::RecordIdentifier.dom_id(comment, :reply_form)}"

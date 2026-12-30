@@ -10,6 +10,7 @@ Rails.application.routes.draw do
   post 'comments/:comment_id/replies', to: 'replies#create', as: :comments_replies_create
 
   get 'episodes/:id', to: 'episodes#show', as: :episode
+  get 'episodes/:id/discussion', to: 'episodes#discussion', as: :episode_discussion
   get 'episodes/index'
   get 'episodes/search'
 
