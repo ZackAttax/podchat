@@ -6,7 +6,7 @@ PodChat lets listeners search Spotify shows, play embedded episodes and discuss 
 
 Use Ruby 3.4.13 with Bundler 2.7.0, a running PostgreSQL server with a local role that can create databases, and Redis on 127.0.0.1:6379 (database 1) for development broadcasts. For a single local server without Redis use `PODCHAT_ASYNC_CABLE=1 bin/dev`. Install native build tools and libpq headers if your platform needs them. With mise, run `mise install` and use an activated shell or prefix commands with `mise exec --`.
 
-Check that DATABASE_URL is unset and PGHOST and PGPORT select your local server. Rails prepares pod_chat_development and pod_chat_test. Use a fresh cluster for isolated work.
+Check that DATABASE_URL is unset and PGHOST and PGPORT select your local server. Rails prepares pod_chat_development and pod_chat_test. Use a disposable local cluster and its superuser when running the tests below.
 
 ```sh
 ruby -v
@@ -21,6 +21,25 @@ bin/dev
 ```
 
 Open http://127.0.0.1:3000/ and follow Sign in. bin/dev installs Foreman if needed and runs Puma and the Tailwind watcher. Use Ctrl-C to stop both. No Node build is required. For one file run `bin/rails test test/controllers/comments_controller_test.rb`. Tests use the Action Cable test adapter. Build CSS before rendering pages on a fresh checkout.
+
+## Reproduce CI locally
+
+Install the locked bundle with Ruby 3.4.13 and Bundler 2.7.0 as above, and install Google Chrome for the headless system tests. Selenium can download a matching ChromeDriver when needed. Run the checks from a checkout with integration credentials unset. Rails uses test adapters for Action Cable and email.
+
+Start a disposable local PostgreSQL cluster and connect as its local superuser. Rails uses this role to load fixtures with foreign keys. Set `PGHOST` to the cluster's Unix socket directory and `PGPORT` if it uses a custom port. Confirm the connection below points to that cluster before preparing `pod_chat_test`.
+
+```sh
+unset DATABASE_URL TEST_DATABASE_URL PGHOSTADDR
+export RAILS_ENV=test CI=true
+psql --dbname=postgres --command='\conninfo'
+bin/rails db:prepare
+bin/rails tailwindcss:build
+PARALLEL_WORKERS=1 bin/rails test
+bin/rails zeitwerk:check
+bin/rails test:system
+```
+
+To run just the browser smoke test after preparing the database and building CSS, use `bin/rails test test/system/sign_in_test.rb`.
 
 ## Integrations
 
