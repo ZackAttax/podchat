@@ -11,6 +11,8 @@ class AccountDeletionSystemTest < ApplicationSystemTestCase
     comment = comments(:one)
     reply = replies(:one)
     episode_id = comment.episode
+    collapsed = observer.comments.create!(episode: episode_id, timestamp: 9_000, content: "Collapsed thread")
+    delayed_reply = author.replies.create!(comment: collapsed, content: "Delayed expansion")
     show = Struct.new(:id, :name).new("show", "Example Show")
     episode = Struct.new(:id, :name, :uri, :external_urls, :show).new(
       episode_id, "Example Episode", "spotify:episode:#{episode_id}",
@@ -31,6 +33,19 @@ class AccountDeletionSystemTest < ApplicationSystemTestCase
         find("#comment-#{comment.id}-link-to-replies").click
         assert_selector "##{dom_id(reply, :author)}", text: author.public_username
         within("##{comment.replies_list_id}") { fill_in "reply_content", with: "Draft on a retained discussion" }
+        execute_script(<<~JS, collapsed.replies_list_id)
+          const target = arguments[0]
+          document.addEventListener("turbo:before-stream-render", function holdExpansion(event) {
+            if (event.target.action !== "update" || event.target.target !== target) return
+            document.removeEventListener("turbo:before-stream-render", holdExpansion, true)
+            event.preventDefault()
+            window.delayedExpansion = event.target.outerHTML
+            document.documentElement.dataset.expansionHeld = "true"
+          }, true)
+        JS
+        find("#comment-#{collapsed.id}-link-to-replies").click
+        assert_selector "html[data-expansion-held]"
+        assert_no_selector "##{dom_id(delayed_reply, :author)}"
       end
 
       using_session(deleting_session) do
@@ -52,6 +67,9 @@ class AccountDeletionSystemTest < ApplicationSystemTestCase
         assert_selector "##{dom_id(comment, :author)}", text: "Deleted listener"
         assert_selector "##{dom_id(reply, :author)}", text: "Deleted listener"
         within("##{comment.replies_list_id}") { assert_field "reply_content", with: "Draft on a retained discussion" }
+        execute_script("Turbo.renderStreamMessage(window.delayedExpansion)")
+        assert_selector "##{dom_id(delayed_reply, :author)}", text: "Deleted listener"
+        assert_text delayed_reply.content
 
         refresh
         assert_selector "##{dom_id(comment, :author)}", text: "Deleted listener"

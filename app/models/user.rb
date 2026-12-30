@@ -35,7 +35,11 @@ class User < ApplicationRecord
 
           Rails.error.handle do
             label = I18n.t("discussion.deleted_listener")
-            updates = authors.map { |_, target| ApplicationController.helpers.turbo_stream.update(target, label) }
+            updates = authors.map do |_, target|
+              ApplicationController.helpers.turbo_stream_action_tag(
+                :update, target: target, template: ERB::Util.html_escape(label), data: { deleted_discussion_author: true }
+              )
+            end
             Turbo::StreamsChannel.broadcast_stream_to(episode, content: updates.join)
           end
         end
