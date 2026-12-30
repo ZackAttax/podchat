@@ -5,7 +5,7 @@ class Comment < ApplicationRecord
   TIMESTAMP_RANGE = 0..2_147_483_647
 
   after_create_commit :append_new_comment
-  scope :by_episode_in_order_by_timestamp, ->(episode) { where(episode: episode).order(timestamp: :asc) }
+  scope :by_episode_in_order_by_timestamp, ->(episode) { where(episode: episode).order(:timestamp, :id) }
   belongs_to :user, optional: true
   has_many :replies
 
@@ -37,13 +37,6 @@ class Comment < ApplicationRecord
 
   private
 
-  def find_closest_comment_dom_id
-    Comment
-      .where.not(id: id)
-      .where("timestamp <= ? AND episode = ?", timestamp, episode)
-      .order(timestamp: :desc, created_at: :desc)
-      .first&.list_id
-  end
 
   def append_new_comment
     reload
@@ -56,12 +49,7 @@ class Comment < ApplicationRecord
         reload
         html = render_post.call
       end
-      broadcast_append_to(episode, target: determine_target_value, html: html)
+      broadcast_append_to(episode, target: "comment-list", html: html)
     end
-  end
-
-  def determine_target_value
-    # if there is no closest comment the target value is the comment list
-    find_closest_comment_dom_id || "comment-list"
   end
 end
