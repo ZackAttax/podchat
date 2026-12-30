@@ -8,7 +8,8 @@ class EpisodesController < ApplicationController
       add_breadcrumb show.name, podcasts_show_url(show.id, query: catalog_query)
     end
     add_breadcrumb @episode.name, episode_url(@episode.id, query: catalog_query)
-    @comments = Comment.by_episode_in_order_by_timestamp(@episode.id).includes(:user, :replies)
+    @comments = Comment.by_episode_in_order_by_timestamp(@episode.id).includes(:user)
+    @reply_counts = Reply.where(comment_id: @comments.map(&:id)).group(:comment_id).count
     @comment = Comment.new(episode: @episode.id)
   end
 

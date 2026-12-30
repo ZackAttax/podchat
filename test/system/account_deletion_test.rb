@@ -24,6 +24,7 @@ class AccountDeletionSystemTest < ApplicationSystemTestCase
     stub_const(SpotifyApi, :CATALOG, spotify) do
       other_author_session = browser_session(author, episode_path(episode_id))
       observer_session = browser_session(observer, episode_path(episode_id))
+      reconnecting_session = browser_session(observer, episode_path(episode_id))
       deleting_session = browser_session(author, root_path)
 
       using_session(other_author_session) { assert_turbo_cable_stream_source connected: true }
@@ -48,6 +49,15 @@ class AccountDeletionSystemTest < ApplicationSystemTestCase
         assert_no_selector "##{dom_id(delayed_reply, :author)}"
       end
 
+      using_session(reconnecting_session) do
+        assert_turbo_cable_stream_source connected: true
+        find("#comment-#{comment.id}-link-to-replies").click
+        assert_selector "##{dom_id(reply, :author)}", text: author.public_username
+        within("##{comment.replies_list_id}") { fill_in "Add your reply", with: "Offline draft" }
+        execute_script("document.querySelector('turbo-cable-stream-source').subscription.consumer.disconnect()")
+        assert_turbo_cable_stream_source connected: false
+      end
+
       using_session(deleting_session) do
         click_link "Account settings"
         assert_text "Your comments and replies will stay visible"
@@ -55,6 +65,14 @@ class AccountDeletionSystemTest < ApplicationSystemTestCase
         click_button "Delete my account"
         assert_current_path root_path
         assert_link "Sign in"
+      end
+
+      using_session(reconnecting_session) do
+        assert_selector "##{dom_id(reply, :author)}", text: author.public_username
+        execute_script("document.querySelector('turbo-cable-stream-source').subscription.consumer.connect()")
+        assert_selector "##{dom_id(comment, :author)}", text: "Deleted listener"
+        assert_selector "##{dom_id(reply, :author)}", text: "Deleted listener"
+        within("##{comment.replies_list_id}") { assert_field "Add your reply", with: "Offline draft" }
       end
 
       using_session(other_author_session) do

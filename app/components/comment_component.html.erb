@@ -10,7 +10,6 @@
       <span class="flex-none py-0.5 text-xs leading-5 text-gray-500"><%= @comment.human_readable_timestamp || "Timestamp unavailable" %></span>
     </div>
     <p class="text-sm leading-6 text-gray-500"><%= @comment.content %></p></p>
-      <% reply_count = @comment.replies.length %>
       <%= link_to pluralize(reply_count, "Reply"), comments_replies_index_path(@comment), format: :turbo,
             id: "comment-#{@comment.id}-link-to-replies", data: { turbo_stream: @comment.replies_list_id, reply_count: reply_count },
             class: "text-xs text-indigo-600 hover:text-indigo-900" %>
